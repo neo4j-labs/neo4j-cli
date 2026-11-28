@@ -72,6 +72,12 @@ func ResolveConn(cmd *cobra.Command, cfg *clicfg.Config, skipDatabase bool) (*Co
 	if f := cmd.Flag("credential"); f != nil && f.Changed {
 		credName := f.Value.String()
 
+		if _, isRelate := RelateCredentialPath(credName); isRelate {
+			return nil, clierr.NewUsageError(
+				"--credential %s selects a local embedded Relate store, which only `neo4j-cli query` can run "+
+					"against (it is not a server connection)", credName)
+		}
+
 		conflicting := []string{}
 		for _, name := range []string{"uri", "username", "password"} {
 			if cf := cmd.Flag(name); cf != nil && cf.Changed {

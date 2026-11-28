@@ -19,6 +19,23 @@ const desktopCredentialPrefix = "desktop"
 
 const desktopConnectionPrefix = "desktop-connection:"
 
+// RelateCredentialPrefix selects a local embedded Relate store through
+// --credential: "relate:<name-or-path>". The store is not a server connection,
+// so only `query` consumes it (see RelateCredentialPath); every Bolt resolver
+// rejects it with a pointer to that.
+const RelateCredentialPrefix = "relate:"
+
+// RelateCredentialPath returns the store reference of a "relate:<name-or-path>"
+// credential value. ok is false when the value does not carry the prefix; a
+// prefix with an empty reference returns ok with an empty path (the caller
+// reports it).
+func RelateCredentialPath(credential string) (path string, ok bool) {
+	if !strings.HasPrefix(credential, RelateCredentialPrefix) {
+		return "", false
+	}
+	return strings.TrimPrefix(credential, RelateCredentialPrefix), true
+}
+
 var resolveDesktopActiveDbmsCredentialFn func(context.Context, afero.Fs) (*DesktopMatch, error) = resolveDesktopActiveDbmsCredential
 
 var resolveDesktopConnectionCredentialFn func(context.Context, afero.Fs, string) (*DesktopMatch, error) = resolveDesktopConnectionCredential
