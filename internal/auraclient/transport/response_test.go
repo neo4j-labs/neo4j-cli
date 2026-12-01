@@ -555,6 +555,11 @@ func TestParseResourceFromRequest(t *testing.T) {
 		{name: "v2beta1 nested instance list (no id)", path: "/v2beta1/organizations/org-1/projects/proj-1/instances", wantType: "", wantID: ""},
 		{name: "v2beta1 nested instance action suffix", path: "/v2beta1/organizations/org-1/projects/proj-1/instances/inst-1/pause", wantType: "instance", wantID: "inst-1"},
 		{name: "v2beta1 nested agent invoke action suffix", path: "/v2beta1/organizations/org-1/projects/proj-1/agents/agent-1/invoke", wantType: "agent", wantID: "agent-1"},
+		{name: "v2beta1 deployment with id", path: "/v2beta1/organizations/org-1/projects/proj-1/fleet-manager/deployments/dep-1", wantType: "deployment", wantID: "dep-1"},
+		{name: "v2beta1 deployment token", path: "/v2beta1/organizations/org-1/projects/proj-1/fleet-manager/deployments/dep-1/token", wantType: "deployment", wantID: "dep-1"},
+		{name: "v2beta1 deployment servers", path: "/v2beta1/organizations/org-1/projects/proj-1/fleet-manager/deployments/dep-1/servers", wantType: "deployment", wantID: "dep-1"},
+		{name: "v2beta1 deployment databases", path: "/v2beta1/organizations/org-1/projects/proj-1/fleet-manager/deployments/dep-1/databases", wantType: "deployment", wantID: "dep-1"},
+		{name: "v2beta1 deployment server databases", path: "/v2beta1/organizations/org-1/projects/proj-1/fleet-manager/deployments/dep-1/servers/srv-1/databases", wantType: "server", wantID: "srv-1"},
 		{name: "no id segment", path: "/v1/instances", wantType: "", wantID: ""},
 		{name: "version only", path: "/v1", wantType: "", wantID: ""},
 		{name: "empty path", path: "", wantType: "", wantID: ""},
@@ -667,6 +672,11 @@ func TestSuggestionForResource(t *testing.T) {
 			name:         "customer-managed-key",
 			resourceType: "customer-managed-key",
 			want:         "Run 'neo4j-cli aura customer-managed-key list' to see customer-managed keys.",
+		},
+		{
+			name:         "deployment",
+			resourceType: "deployment",
+			want:         "Run 'neo4j-cli aura deployment list --project-id <id>' to see Fleet Manager deployments in this project.",
 		},
 		{
 			name:         "tenant migration nudge",
