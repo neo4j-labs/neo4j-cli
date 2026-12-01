@@ -180,6 +180,13 @@ var nonIDActionSuffixes = map[string]struct{}{
 	// configurations for the collection, so the trailing segment is a
 	// sub-collection rather than a virtual graph id.
 	"allowed-configs": {},
+	// Fleet Manager deployment sub-resources: `.../deployments/{id}/token` is
+	// the deployment's token, and `.../deployments/{id}/servers` and
+	// `.../databases` (also under `.../servers/{sid}`) are sub-collections.
+	// Dropping them tags the 404 with the deployment (or server) that owns them.
+	"token":     {},
+	"servers":   {},
+	"databases": {},
 }
 
 // parseResourceFromRequest extracts a (resourceType, resourceID) pair from
@@ -249,6 +256,8 @@ func suggestionForResource(resourceType string) string {
 		return "Run 'neo4j-cli aura graph-analytics session list --project-id <id>' to see sessions in this project."
 	case "virtual-graph":
 		return "Run 'neo4j-cli aura virtual-graph list --project-id <id>' to see virtual graphs in this project."
+	case "deployment":
+		return "Run 'neo4j-cli aura deployment list --project-id <id>' to see Fleet Manager deployments in this project."
 	case "tenant":
 		return "Run 'neo4j-cli aura project list' to see available projects (tenants are now called projects)."
 	default:
