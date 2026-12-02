@@ -481,13 +481,11 @@ var procedureWords = []string{
 	"drop", "delete", "submit", "apply",
 }
 
-// isProcedureName reports whether token names a procedure in an exempted
-// namespace. Only a port-less token is exempt: an explicit port is the
-// strongest host signal a token carries.
+// isProcedureName reports whether a port-less host names a procedure in an
+// exempted namespace. The caller splits the port off first and consults this
+// only for a host that had none: an explicit port is the strongest host signal
+// a token carries, so gds.prod.internal:7687 is never a procedure.
 func isProcedureName(token string) bool {
-	if strings.Contains(token, ":") {
-		return false
-	}
 	last := token
 	if i := strings.LastIndex(token, "."); i >= 0 {
 		last = token[i+1:]
@@ -580,12 +578,15 @@ var reNeoStatusCode = regexp.MustCompile(`^(?i)neo\.(?:clienterror|transienterro
 
 func hostPortToken(token string) bool {
 	token = trimTokenPunct(authority(token))
-	if isProcedureName(strings.ToLower(token)) || reNeoStatusCode.MatchString(token) {
-		return false
-	}
 	host, port := token, ""
 	if i := strings.LastIndex(token, ":"); i >= 0 && isDigits(token[i+1:]) {
 		host, port = token[:i], token[i+1:]
+	}
+	if port == "" && isProcedureName(strings.ToLower(host)) {
+		return false
+	}
+	if reNeoStatusCode.MatchString(token) {
+		return false
 	}
 	if hostToken(host) || strings.EqualFold(host, "localhost") {
 		return true
