@@ -5,6 +5,7 @@ package feedback
 
 import (
 	"context"
+	"fmt"
 	engine "github.com/neo4j/cli/internal/feedback"
 
 	"github.com/neo4j/cli/internal/clicfg"
@@ -16,6 +17,7 @@ import (
 type outcomeObj struct {
 	Outcome       string             `json:"outcome"`
 	Reason        string             `json:"reason"`
+	Message       string             `json:"message"`
 	RequestID     string             `json:"request_id"`
 	ReportID      string             `json:"report_id"`
 	ElapsedMS     int64              `json:"elapsed_ms"`
@@ -23,11 +25,19 @@ type outcomeObj struct {
 	DroppedFields []string           `json:"dropped_fields"`
 	Payload       *engine.Payload    `json:"payload"`
 	ReceiptPath   string             `json:"receipt_path"`
-	Hint          string             `json:"hint,omitempty"`
 }
 
 func newOutcome() outcomeObj {
 	return outcomeObj{Violations: []engine.Violation{}, DroppedFields: []string{}}
+}
+
+// setReason records why the run ended and derives the outcome class and the
+// plain sentence from it: the reason is the one input, so the three cannot
+// disagree (ADR-0728).
+func (o *outcomeObj) setReason(reason string) {
+	o.Reason = reason
+	o.Outcome = engine.OutcomeFor(reason)
+	o.Message = engine.MessageFor(reason)
 }
 
 func newSubmitCmd(cfg *clicfg.Config) *cobra.Command {
@@ -75,18 +85,11 @@ func submitReport(ctx context.Context, cfg *clicfg.Config, tree *cobra.Command, 
 	fs := cfg.Fs()
 	out := newOutcome()
 
-	switch optOut(cfg) {
-	case reasonDoNotTrack:
-		out.Outcome, out.Reason, out.Hint = engine.OutcomeSkipped, reasonDoNotTrack, hintDoNotTrack
-		return out
-	case reasonTelemetryOff:
-		out.Outcome, out.Reason, out.Hint = engine.OutcomeSkipped, reasonTelemetryOff, hintTelemetryOff
-		return out
-	}
-
-	authReason := authState(cfg, now())
-	if authReason != "" {
-		out.Outcome, out.Reason = engine.OutcomeSkipped, authReason
+	// The person's grant alone gates a send. DO_NOT_TRACK and the telemetry
+	// setting govern automatic usage metrics, not a report the person approved
+	// and granted (ADR-0728); they only suppress the grant ask.
+	if authReason := authState(cfg, now()); authReason != "" {
+		out.setReason(authReason)
 		return out
 	}
 
@@ -97,7 +100,7 @@ func submitReport(ctx context.Context, cfg *clicfg.Config, tree *cobra.Command, 
 
 	if !engine.EndpointAllowed(ep) {
 		out.RequestID, _ = engine.ResolveRequestID(in.RequestID)
-		out.Outcome, out.Reason = engine.OutcomeRejected, engine.ReasonEndpointDenied
+		out.setReason(engine.ReasonNotConfigured)
 		out.ReceiptPath = engine.AppendReceipt(fs, receiptsPath(), engine.Receipt{
 			Outcome: out.Outcome, Reason: out.Reason, RequestID: out.RequestID, Destination: ep,
 		})
@@ -111,7 +114,7 @@ func submitReport(ctx context.Context, cfg *clicfg.Config, tree *cobra.Command, 
 	}
 	if len(violations) > 0 {
 		out.Violations = violations
-		out.Outcome, out.Reason = engine.OutcomeRejected, engine.RejectionReason(violations)
+		out.setReason(engine.RejectionReason(violations))
 		out.ReceiptPath = engine.AppendReceipt(fs, receiptsPath(), engine.Receipt{
 			Outcome: out.Outcome, Reason: out.Reason, RequestID: out.RequestID, Destination: ep,
 		})
@@ -119,7 +122,8 @@ func submitReport(ctx context.Context, cfg *clicfg.Config, tree *cobra.Command, 
 	}
 
 	res := engine.Send(ctx, ep, payload)
-	out.Outcome, out.Reason, out.ReportID, out.ElapsedMS = res.Outcome, res.Reason, res.ReportID, res.ElapsedMS
+	out.setReason(res.Reason)
+	out.ReportID, out.ElapsedMS = res.ReportID, res.ElapsedMS
 	if res.Outcome == engine.OutcomeSent {
 		out.Payload = &payload
 	}
@@ -130,18 +134,24 @@ func submitReport(ctx context.Context, cfg *clicfg.Config, tree *cobra.Command, 
 	return out
 }
 
-// finish prints the outcome document, then maps non-zero outcomes to a typed
-// error (6 for rejected, 8 for failed and unknown).
+// finish prints the outcome document on stdout, then maps the outcome to an
+// exit: only `sent` exits 0 (the sentence goes to stderr); a skipped run is an
+// auth error (4), a local rejection a validation error (6), and a failed or
+// unknown send an upstream error (8). The error carries the same sentence, so
+// it reaches stderr once.
 func finish(cmd *cobra.Command, out outcomeObj) error {
 	if err := writeJSON(cmd, out); err != nil {
 		return err
 	}
 	switch out.Outcome {
-	case engine.OutcomeSent, engine.OutcomeSkipped:
+	case engine.OutcomeSent:
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), out.Message)
 		return nil
+	case engine.OutcomeSkipped:
+		return clierr.NewAuthError("%s", out.Message)
 	case engine.OutcomeRejected:
-		return clierr.NewValidationError("feedback %s: %s", out.Outcome, out.Reason)
+		return clierr.NewValidationError("%s", out.Message)
 	default:
-		return clierr.NewUpstreamError("feedback %s: %s", out.Outcome, out.Reason)
+		return clierr.NewUpstreamError("%s", out.Message)
 	}
 }

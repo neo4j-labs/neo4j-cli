@@ -61,16 +61,16 @@ func TestSubmit_OutcomeTable(t *testing.T) {
 				srv, h, _ := counting(t, 202, `{"status":1,"error":null}`)
 				return srv.URL, h
 			},
-			args: validArgs, wantOut: "sent", wantExit: 0, wantHits: 1,
+			args: validArgs, wantOut: "sent", wantReason: "sent", wantExit: 0, wantHits: 1,
 		},
-		{name: "skipped not_enabled", args: validArgs, wantOut: "skipped", wantReason: "not_enabled", wantExit: 0},
+		{name: "skipped not_enabled", args: validArgs, wantOut: "skipped", wantReason: "not_enabled", wantExit: 4},
 		{
 			name: "skipped authorization_expired",
 			setup: func(t *testing.T) (string, *atomic.Int32) {
 				srv, h, _ := counting(t, 202, `{"status":1,"error":null}`)
 				return srv.URL + "#expired", h
 			},
-			args: validArgs, wantOut: "skipped", wantReason: "authorization_expired", wantExit: 0,
+			args: validArgs, wantOut: "skipped", wantReason: "authorization_expired", wantExit: 4,
 		},
 		{
 			name: "rejected invalid_input",
@@ -91,12 +91,12 @@ func TestSubmit_OutcomeTable(t *testing.T) {
 			wantOut: "rejected", wantReason: "policy_violation", wantExit: 6, wantNoPay: true,
 		},
 		{
-			name: "rejected endpoint_not_allowed",
+			name: "failed not_configured (endpoint refused by the policy)",
 			setup: func(t *testing.T) (string, *atomic.Int32) {
 				return "http://example.com/x", &atomic.Int32{}
 			},
 			args:    validArgs,
-			wantOut: "rejected", wantReason: "endpoint_not_allowed", wantExit: 6, wantNoPay: true,
+			wantOut: "failed", wantReason: "not_configured", wantExit: 8, wantNoPay: true,
 		},
 		{
 			name: "rejected server_rejected",

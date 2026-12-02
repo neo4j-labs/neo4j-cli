@@ -42,15 +42,8 @@ neo4j-cli feedback enable --accept --rw --format json`,
 		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.SilenceUsage = true
-			// The privacy settings are checked first, so that an installer
-			// can tell "switched off" (exit 2, nothing on stdout) from "an
-			// agent is running this" (exit 4).
-			switch optOut(cfg) {
-			case reasonDoNotTrack:
-				return clierr.NewUsageError("feedback not enabled: DO_NOT_TRACK=1 is set; unset it to enable feedback")
-			case reasonTelemetryOff:
-				return clierr.NewUsageError("feedback not enabled: telemetry is turned off in neo4j-cli's settings; feedback follows that setting")
-			}
+			// Granting is an explicit act by the person, so DO_NOT_TRACK and the
+			// telemetry setting (automatic metrics) do not block it (ADR-0728).
 			if detectAgent() {
 				return clierr.NewAuthError("feedback can only be enabled by the operator, outside an agent session")
 			}

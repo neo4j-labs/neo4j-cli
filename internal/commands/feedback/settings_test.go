@@ -23,11 +23,11 @@ func TestAuthorized(t *testing.T) {
 		want       bool
 		wantReason string
 	}{
-		{"unset", "", false, reasonNotEnabled},
-		{"past", now.Add(-time.Hour).Format(time.RFC3339), false, reasonExpired},
-		{"exactly now", now.Format(time.RFC3339), false, reasonExpired},
+		{"unset", "", false, engine.ReasonNotEnabled},
+		{"past", now.Add(-time.Hour).Format(time.RFC3339), false, engine.ReasonAuthorizationExpired},
+		{"exactly now", now.Format(time.RFC3339), false, engine.ReasonAuthorizationExpired},
 		{"future", now.Add(time.Hour).Format(time.RFC3339), true, ""},
-		{"garbage", "not-a-date", false, reasonNotEnabled},
+		{"garbage", "not-a-date", false, engine.ReasonNotEnabled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := newTestConfig(t)

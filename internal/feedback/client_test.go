@@ -33,10 +33,10 @@ func TestSend_Classification(t *testing.T) {
 	}{
 		{"verbose success", func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"status":1,"error":null}`))
-		}, "sent", "", true},
+		}, "sent", "sent", true},
 		{"bare 1 without verbose", func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`1`))
-		}, "sent", "", true},
+		}, "sent", "sent", true},
 		{"verbose status 0 (no valid event)", func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"status":0,"error":"some error text that must not be surfaced"}`))
 		}, "rejected", "server_rejected", false},
@@ -299,7 +299,7 @@ func TestSend_RefusesADestinationTheAllowListRefuses(t *testing.T) {
 	t.Cleanup(srv.Close)
 	res := Send(context.Background(), srv.URL+"/x#frag", testPayload())
 	assert.Equal(t, "failed", res.Outcome)
-	assert.Equal(t, "endpoint_not_allowed", res.Reason)
+	assert.Equal(t, "not_configured", res.Reason, "a destination the policy refuses is no destination")
 	assert.EqualValues(t, 0, hits.Load())
 }
 
