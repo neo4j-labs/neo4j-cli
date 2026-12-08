@@ -23,12 +23,14 @@ Allows you to manage Neo4j resources. Write operations require --rw.
 |---------|-------------|
 | [`admin`](references/admin.md) | Manage Neo4j databases, users, roles, and privileges |
 | [`agent-context`](references/agent-context.md) | Emit a command index (or one command's details) as JSON for AI-agent discovery |
+| [`agent-feedback`](references/agent-feedback.md) | Send a feedback report about neo4j-cli |
 | [`aura`](references/aura.md) | Allows you to programmatically provision and manage your Aura resources |
 | [`config`](references/config.md) | Manage and view global configuration values |
 | [`credential`](references/credential.md) | Manage and view credential values |
 | [`dataset`](references/dataset.md) | Discover example Neo4j datasets |
 | [`desktop`](references/desktop.md) | Manage DBMSes under a local Neo4j Desktop 2 install |
 | [`docker`](references/docker.md) | Manage local Neo4j containers via Docker |
+| [`feedback`](references/feedback.md) | Open a public issue draft or manage agent feedback |
 | [`history`](references/history.md) | View and manage the local command history log |
 | [`query`](references/query.md) | Run Cypher, inspect the database schema (:schema), and embed text against a Neo4j database via the Bolt protocol |
 | [`skill`](references/skill.md) | Install agent skills for this CLI into supported AI agents |
@@ -117,3 +119,4 @@ Tool-config field reference (v2beta1):
   - `text2cypher` — no `config` fields required.
   - `cypherTemplate.config` — required `template` (Cypher string); optional `parameters[]` of `{name, data_type, description}` with `data_type ∈ {string, number, boolean, integer}`.
   - `similaritySearch.config` — required `provider` (`openai` | `vertexai`), `model` (provider-compatible embedding model), `index` (vector-index name, ≤100 chars), `top_k` (1–100); optional `dimensions` (integer, when the provider/index needs an explicit size); optional `post_processing_cypher` — read-only Cypher appended to the vector search and run as a single query, with `node` and `score` exposed to the post-processing block (write queries are rejected server-side).
+- **Agent feedback:** If a Neo4j CLI error or bug blocked or substantially complicated the task, show the user a short draft and ask for explicit approval before each `neo4j-cli agent-feedback` submission. Omit private data, credentials, queries, and paths. If the CLI reports `not_enabled` or `authorization_expired`, only the person can grant permission with `neo4j-cli feedback enable` in their terminal. Respect opt-outs and never file a public issue on their behalf.

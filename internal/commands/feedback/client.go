@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/neo4j/cli/internal/clicfg"
 )
 
 // Outcomes of a submit attempt.
@@ -45,8 +47,8 @@ const eventName = "NEO4J-CLI_AGENT_FEEDBACK"
 // (and mixpanelBase for another region). A build without a token has no
 // destination of its own and can only send to a loopback test endpoint.
 var (
-	mixpanelToken = ""
-	mixpanelBase  = "https://api.mixpanel.com"
+	mixpanelToken = clicfg.DefaultmixpanelToken
+	mixpanelBase  = clicfg.DefaultmixpanelEndpoint
 )
 
 // sendTimeout is the total deadline for one submission. A var so tests can

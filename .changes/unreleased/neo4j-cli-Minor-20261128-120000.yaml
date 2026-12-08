@@ -1,0 +1,4 @@
+project: neo4j-cli
+kind: Minor
+body: Coding agents can discover feedback after CLI errors and send reports directly after asking for approval without installing or registering a tool. People can grant 30 days of agent feedback at a terminal or open a prefilled public GitHub issue.
+time: 2026-11-28T12:00:00Z

@@ -21,15 +21,15 @@ Verify with `neo4j-cli --help`.
 - **PyPI**: `pip install neo4j-cli`, `pipx install neo4j-cli`, or `uv tool install neo4j-cli`. One-shot: `uvx -i neo4j-cli <commands>`. Pin a prerelease with `==`, e.g. `pipx install neo4j-cli==0.1.0a6`.
 - **Prebuilt archive**: grab your OS/arch from [releases](https://github.com/neo4j-labs/neo4j-cli/releases/latest), place the binary on your `PATH`, then run `neo4j-cli skill install --rw`.
 
-### Agent feedback (opt-in)
+### Feedback
 
-Builds that include `neo4j-cli feedback` let coding agents send short reports to the Neo4j team when `neo4j-cli` gets in their way. It is off by default: nothing is sent until a person agrees.
+Use `neo4j-cli feedback "describe what happened"` from your terminal to open a prefilled public GitHub issue. Review it in the browser before submitting. Keep private details out of the draft: the text is included in the URL sent to GitHub.
 
-- **Install scripts** (`install-neo4j-cli.sh`, `install-neo4j-cli.ps1`): in a terminal, the script shows what a report contains and asks `[y/N]`; the default is No. When there is no terminal, or a coding agent is running the script, it asks nothing and instead registers the feedback tool with Claude Code and Codex, whichever are installed. The tool sends nothing on its own: the first time an agent reports a problem, you are asked to accept or decline. Set `NEO4J_CLI_SKIP_FEEDBACK_PROMPT=1` to skip both.
-- **Homebrew, npm, PyPI and prebuilt archives** don't ask. Run `neo4j-cli feedback enable` to see exactly what would be sent and to turn it on.
-- Each report is checked on your machine before it is sent and rejected if it looks like it contains queries, file paths, connection details, credentials or similar data. The check can't catch everything (people's names, for example), so read what you are asked to approve. Every report sent is recorded on your machine; `neo4j-cli feedback status` shows where.
-- Turn it off any time with `neo4j-cli feedback disable`. Setting `DO_NOT_TRACK=1`, or turning telemetry off (`neo4j-cli config set telemetry false --rw`), also switches it off.
-- **Before you uninstall `neo4j-cli`**, run `neo4j-cli feedback disable` to remove the registration. If you uninstalled first, your agent keeps an entry for a program that no longer exists and reports that it fails to start; remove it with `claude mcp remove -s user neo4j-feedback` (Claude Code) or `codex mcp remove neo4j-feedback` (Codex).
+Coding agents use `neo4j-cli agent-feedback` directly, without installing or registering a feedback tool. After an eligible error, the CLI tells the agent to show you a draft and ask before sending it. The CLI checks your standing grant and rejects report text that looks like queries, credentials, file paths, or other private details.
+
+A person can grant 30 days with `neo4j-cli feedback enable`, check the grant and local receipts with `neo4j-cli feedback status`, or revoke it with `neo4j-cli feedback disable`. The first interactive feedback check and eligible installs or updates can ask `[Y/n]` where Enter grants consent. With no terminal, no consent is granted. `DO_NOT_TRACK=1` and `neo4j-cli config set telemetry false --rw` disable agent reports. `NEO4J_CLI_SKIP_FEEDBACK_PROMPT=1` skips the prompt.
+
+If you manually enabled the earlier preview and still have a `neo4j-feedback` MCP server registered, remove it with `claude mcp remove -s user neo4j-feedback` or `codex mcp remove neo4j-feedback`. The CLI does not modify agent configuration for feedback.
 
 ### Self-update
 

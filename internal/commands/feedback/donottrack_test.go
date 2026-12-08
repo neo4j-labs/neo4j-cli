@@ -4,13 +4,11 @@
 package feedback
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 
-	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/neo4j/cli/internal/clicfg"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +18,7 @@ func TestDoNotTrack_EnableRefuses(t *testing.T) {
 	withSeams(t, false, "")
 	cfg := newTestConfig(t)
 	t.Setenv("DO_NOT_TRACK", "1")
-	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--accept", "--endpoint", loopback)
+	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--endpoint", loopback)
 	assert.Equal(t, 2, exitCode(err))
 	assert.Empty(t, stdout, "no disclosure is printed")
 	assert.False(t, Authorized(cfg, now()), "a refused enable must not authorize")
@@ -32,13 +30,13 @@ func TestDoNotTrack_OnlyOneCountsAsSet(t *testing.T) {
 	for _, v := range []string{"", "0", "true"} {
 		cfg := newTestConfig(t)
 		t.Setenv("DO_NOT_TRACK", v)
-		_, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--accept", "--endpoint", loopback, "--register=false")
+		_, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--endpoint", loopback)
 		require.NoError(t, err, "DO_NOT_TRACK=%q", v)
 	}
 }
 
 func TestDoNotTrack_SubmitSkipsEvenWhenEnabled(t *testing.T) {
-	withSeams(t, false, "")
+	withSeams(t, true, "")
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
 	t.Cleanup(srv.Close)
@@ -52,26 +50,6 @@ func TestDoNotTrack_SubmitSkipsEvenWhenEnabled(t *testing.T) {
 	assert.Equal(t, "skipped", out["outcome"])
 	assert.Equal(t, "do_not_track", out["reason"])
 	assert.Empty(t, out["receipt_path"], "nothing is recorded")
-	assert.EqualValues(t, 0, hits.Load())
-}
-
-func TestDoNotTrack_ToolSkipsWithoutAsking(t *testing.T) {
-	withSeams(t, false, "claude-code")
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
-	t.Cleanup(srv.Close)
-
-	for _, enabled := range []bool{true, false} {
-		cs := connectToolClient(t, srv, enabled) // resets DO_NOT_TRACK, so set it afterwards
-		t.Setenv("DO_NOT_TRACK", "1")
-		res, err := cs.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "feedback_submit",
-			Arguments: map[string]any{"category": "unclear_error", "expected": baseExpected, "observed": baseObserved}})
-		require.NoError(t, err)
-		assert.False(t, res.IsError)
-		out := toolOutcome(t, res)
-		assert.Equal(t, "skipped", out["outcome"], "enabled=%v", enabled)
-		assert.Equal(t, "do_not_track", out["reason"])
-	}
 	assert.EqualValues(t, 0, hits.Load())
 }
 
@@ -93,6 +71,7 @@ func TestDoNotTrack_StatusShowsOverrideAndDisableStillWorks(t *testing.T) {
 }
 
 func TestStatus_DoNotTrackFalseByDefault(t *testing.T) {
+	withSeams(t, false, "")
 	cfg := newTestConfig(t)
 	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "status")
 	require.NoError(t, err)
@@ -111,14 +90,14 @@ func telemetryOffConfig(t *testing.T) *clicfg.Config {
 func TestTelemetryOff_EnableRefusesBeforeTheAgentCheck(t *testing.T) {
 	withSeams(t, true, "claude-code") // even under an agent, the opt-out is what is reported
 	cfg := telemetryOffConfig(t)
-	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--accept", "--endpoint", loopback)
+	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--endpoint", loopback)
 	assert.Equal(t, 2, exitCode(err))
 	assert.Empty(t, stdout, "no disclosure is printed")
 	assert.False(t, Authorized(cfg, now()))
 }
 
 func TestTelemetryOff_SubmitSkipsEvenWhenEnabled(t *testing.T) {
-	withSeams(t, false, "")
+	withSeams(t, true, "")
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
 	t.Cleanup(srv.Close)
@@ -134,26 +113,8 @@ func TestTelemetryOff_SubmitSkipsEvenWhenEnabled(t *testing.T) {
 	assert.EqualValues(t, 0, hits.Load())
 }
 
-func TestTelemetryOff_ToolSkipsWithoutAsking(t *testing.T) {
-	withSeams(t, false, "claude-code")
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
-	t.Cleanup(srv.Close)
-
-	for _, enabled := range []bool{true, false} {
-		cs, cfg := connectToolClientWithConfig(t, srv, enabled)
-		require.NoError(t, cfg.Global.Set("telemetry", "false"))
-		res, err := cs.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "feedback_submit",
-			Arguments: map[string]any{"category": "unclear_error", "expected": baseExpected, "observed": baseObserved}})
-		require.NoError(t, err)
-		out := toolOutcome(t, res)
-		assert.Equal(t, "skipped", out["outcome"], "enabled=%v", enabled)
-		assert.Equal(t, "telemetry_off", out["reason"])
-	}
-	assert.EqualValues(t, 0, hits.Load())
-}
-
 func TestTelemetryOff_StatusShowsIt(t *testing.T) {
+	withSeams(t, false, "")
 	cfg := newTestConfig(t)
 	enableFor(t, cfg, loopback)
 	require.NoError(t, cfg.Global.Set("telemetry", "false"))

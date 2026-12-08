@@ -18,10 +18,11 @@ import (
 const (
 	keyAuthorizedUntil = "feedback.authorized-until"
 	keyEndpoint        = "feedback.endpoint"
-	keyInstructions    = "feedback.instructions"
+	keyLastAsk         = "feedback.last-ask"
+	keyDeclined        = "feedback.declined"
 )
 
-// Authorization reasons reported by `submit` when it skips.
+// Authorization and opt-out reasons reported by the agent command.
 const (
 	reasonNotEnabled   = "not_enabled"
 	reasonExpired      = "authorization_expired"
@@ -29,10 +30,7 @@ const (
 	reasonTelemetryOff = "telemetry_off"
 )
 
-// getString reads key from the config file on every call rather than from the
-// values loaded at startup, so a long-running `feedback serve` sees a
-// `feedback disable`, an expiry or a decline written by another process. An
-// unreadable file reads as unset, which fails closed: not authorized.
+// getString reads current state; an unreadable value is treated as unset.
 func getString(cfg *clicfg.Config, key string) string {
 	v, err := cfg.Global.ReadFresh(key)
 	if err != nil {
@@ -95,6 +93,10 @@ func authState(cfg *clicfg.Config, now time.Time) string {
 // Authorized reports whether authorized-until parses as RFC3339 and is after now.
 func Authorized(cfg *clicfg.Config, now time.Time) bool {
 	return authState(cfg, now) == ""
+}
+
+func authorize(cfg *clicfg.Config, ep string, at time.Time) error {
+	return setValues(cfg, [2]string{keyEndpoint, ep}, [2]string{keyAuthorizedUntil, at.UTC().Add(defaultDays * 24 * time.Hour).Format(time.RFC3339)}, [2]string{keyLastAsk, at.UTC().Format(time.RFC3339)}, [2]string{keyDeclined, ""})
 }
 
 func endpoint(cfg *clicfg.Config) string { return getString(cfg, keyEndpoint) }

@@ -68,6 +68,11 @@ func NewCmd(cfg *clicfg.Config) *cobra.Command {
 	// into a typed *clierr.CLIError with exit code 2. Cobra walks up to the
 	// root for FlagErrorFunc, so one registration covers every subcommand.
 	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		for child := c; child.Parent() != nil; child = child.Parent() {
+			if child.Name() == "feedback" || child.Name() == "agent-feedback" {
+				return clierr.NewUsageError("invalid feedback arguments").WithSuggestion(clicmd.UsageHint(c))
+			}
+		}
 		return clierr.NewUsageError("%v", err).WithSuggestion(clicmd.UsageHint(c))
 	})
 
@@ -121,9 +126,7 @@ func NewCmd(cfg *clicfg.Config) *cobra.Command {
 		// fresh tree per tool call and cannot import this package to do it.
 		cmd.AddCommand(mcp.NewCmd(cfg, NewCmd))
 	}
-	if cfg.Flags.Enabled("flag.feedback-command") {
-		cmd.AddCommand(feedback.NewCmd(cfg))
-	}
+	cmd.AddCommand(feedback.NewCmd(cfg), feedback.NewAgentCmd(cfg))
 	if cfg.Flags.Enabled("flag.k8s-commands") {
 		cmd.AddCommand(k8s.NewCmd(cfg))
 	}

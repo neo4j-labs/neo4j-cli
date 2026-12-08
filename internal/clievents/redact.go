@@ -38,9 +38,9 @@ var secretFlags = []string{
 	"H",
 }
 
-// `neo4j-cli feedback submit` carries a report that is checked and consented
+// `neo4j-cli agent-feedback` carries a report that is checked and consented
 // to only inside the command, so its arguments are masked by allow-list rather
-// than by name: after `submit`, only the flags below stay readable. The report
+// than by name: after `agent-feedback`, only the flags below stay readable. The report
 // flags keep their names and lose their values; anything else (an unknown or
 // misspelled flag, a positional word, everything after `--`) becomes ***.
 var (
@@ -48,7 +48,7 @@ var (
 	// shown: a category from a fixed list, a request id, the output format.
 	feedbackSubmitVisibleFlags = []string{"category", "request-id", "format"}
 	// feedbackSubmitTextFlags carry the report text.
-	feedbackSubmitTextFlags = []string{"expected", "observed", "command", "error-code", "agent-model"}
+	feedbackSubmitTextFlags = []string{"expected", "observed", "command", "error-code", "agent-model", "model"}
 	// feedbackSubmitBoolFlags take no value.
 	feedbackSubmitBoolFlags = []string{"help", "h"}
 	// feedbackVisibleValue is the shape a visible flag's value must have to be
@@ -56,25 +56,9 @@ var (
 	feedbackVisibleValue = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
-// feedbackSubmitIndex returns the index of `submit` when args invoke
-// `feedback submit`, or -1. Global flags may come before `feedback` or between
-// the two words, so it fails closed: any `submit` after a `feedback` counts.
-func feedbackSubmitIndex(args []string) int {
-	seenFeedback := false
-	for i, arg := range args {
-		switch {
-		case arg == "feedback":
-			seenFeedback = true
-		case seenFeedback && arg == "submit":
-			return i
-		}
-	}
-	return -1
-}
-
 // maskFeedbackTextFlags masks the value of every report flag in args. Cobra
 // locates the subcommand by skipping flags (and their values) wherever they
-// sit, so `feedback --observed <text> submit` reaches `submit` with the report
+// sit, so `--observed <text> agent-feedback` may contain report
 // text in front of the command words, outside the allow-list's reach.
 func maskFeedbackTextFlags(args []string) []string {
 	out := make([]string, 0, len(args))
@@ -96,7 +80,7 @@ func maskFeedbackTextFlags(args []string) []string {
 	return out
 }
 
-// redactFeedbackSubmitArgs masks the arguments that follow `feedback submit`.
+// redactFeedbackSubmitArgs masks the arguments that follow `agent-feedback`.
 func redactFeedbackSubmitArgs(args []string) []string {
 	visible := func(v string) string {
 		if feedbackVisibleValue.MatchString(v) {
@@ -235,7 +219,7 @@ func quotedAlternation(words []string) string {
 // secret stored under an innocuous key name (e.g. `--param x=sk-live-...`) is
 // NOT caught.
 //
-// The arguments of `feedback submit` are masked by allow-list instead (see
+// The arguments of `agent-feedback` are masked by allow-list instead (see
 // redactFeedbackSubmitArgs): they carry a report, not just the odd secret.
 //
 // This helper is the single source of truth for "what flag is sensitive" in
@@ -245,9 +229,20 @@ func RedactArgs(args []string) string {
 	if len(args) == 0 {
 		return ""
 	}
-	if j := feedbackSubmitIndex(args); j >= 0 {
-		head := redactArgs(maskFeedbackTextFlags(args[:j+1]))
-		return strings.Join(append(head, redactFeedbackSubmitArgs(args[j+1:])...), " ")
+	for i, arg := range args {
+		switch arg {
+		case "feedback":
+			// Bare feedback can draft a public issue from arbitrary text, including
+			// action words. Treat even malformed invocations as sensitive.
+			out := redactArgs(maskFeedbackTextFlags(args[:i+1]))
+			for range args[i+1:] {
+				out = append(out, redactedPlaceholder)
+			}
+			return strings.Join(out, " ")
+		case "agent-feedback":
+			head := redactArgs(maskFeedbackTextFlags(args[:i+1]))
+			return strings.Join(append(head, redactFeedbackSubmitArgs(args[i+1:])...), " ")
+		}
 	}
 	return strings.Join(redactArgs(args), " ")
 }

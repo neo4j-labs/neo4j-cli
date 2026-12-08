@@ -32,6 +32,7 @@ import (
 
 	"github.com/neo4j/cli/internal/clicfg"
 	"github.com/neo4j/cli/internal/clierr"
+	"github.com/neo4j/cli/internal/commands/feedback"
 	"github.com/neo4j/cli/internal/output"
 	commonskill "github.com/neo4j/cli/internal/skill"
 	"github.com/spf13/afero"
@@ -560,6 +561,7 @@ func runUpdate(ctx context.Context, cmd *cobra.Command, cfg *clicfg.Config, opts
 		}
 		printChangelog(cmd, result.releaseNotes, result.releaseNotesElided)
 	})
+	feedback.OfferGrant(cmd, cfg)
 	return nil
 }
 
