@@ -195,7 +195,8 @@ esac
 # Offer agent feedback only with a controlling terminal and a compatible CLI.
 # The CLI owns opt-in, agent detection, throttling, and the disclosure.
 if [ "${NEO4J_CLI_SKIP_FEEDBACK_PROMPT:-}" != "1" ] && [ "${DO_NOT_TRACK:-}" != "1" ] && [ -t 1 ] &&
-   "$INSTALLED_PATH" agent-feedback --help 2>/dev/null | grep -q -e '--observed'; then
+   feedback_help=$("$INSTALLED_PATH" agent-feedback --help 2>/dev/null) &&
+   grep -q -e '--observed' <<< "$feedback_help"; then
   ( "$INSTALLED_PATH" feedback --offer-grant </dev/tty ) || true
 fi
 
