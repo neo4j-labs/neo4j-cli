@@ -98,6 +98,22 @@ func TestInstallCmd_PositionalUnknownSkill(t *testing.T) {
 	assert.NotContains(t, err.Error(), "did you mean", "non-agent unknown skill must not suggest --agent")
 }
 
+// A skill the catalog lists whose content is missing from the cache is not an
+// unknown skill: the real cause must surface instead of being masked.
+func TestInstallCmd_ListedSkillWithMissingContent(t *testing.T) {
+	cs := newCatalogServer(t)
+	withCatalogSeams(t, cs.doer())
+
+	f := newFixture(t, "/home/alice", "default", "claude-code")
+	seedCatalogCache(t, f.fs, "1.0.0", "neo4j-cypher-skill", "neo4j-ontology-skill")
+	require.NoError(t, f.fs.RemoveAll(filepath.Join(installCatalogCacheRoot, "content", "1.0.0", "neo4j-ontology-skill")))
+
+	err := f.exec(t, "install", "neo4j-ontology-skill")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "listed in the catalog but unavailable")
+	assert.NotContains(t, err.Error(), "unknown skill")
+}
+
 func TestInstallCmd_AgentFlagUnknown(t *testing.T) {
 	f := newFixture(t, "/home/alice", "default", "claude-code")
 

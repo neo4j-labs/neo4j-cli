@@ -1,0 +1,4 @@
+project: neo4j-cli
+kind: Patch
+body: 'Fix `skill install --all` (and installing a single catalog skill) failing with "unknown skill" for skills added to the catalog after the cache was first populated, such as `neo4j-driver-php-skill`, `neo4j-laravel-boost-skill` and `neo4j-ontology-skill`. `skill refresh` now picks up newly added skills, and a listed skill whose content is unavailable reports that cause instead of "unknown skill".'
+time: 2026-12-09T23:00:00Z

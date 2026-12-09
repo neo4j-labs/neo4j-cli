@@ -172,17 +172,59 @@ func TestRefresh_FetchesPluginAndTarball_OnFirstRun(t *testing.T) {
 	assert.Equal(t, 1, fx.tarballHits)
 }
 
-func TestRefresh_SkipsTarball_WhenVersionUnchanged(t *testing.T) {
+func TestRefresh_SkipsTarball_WhenCacheCurrent(t *testing.T) {
 	fx := newFixture(t)
 	fx.pluginBody = pluginJSONBody("1.0.0", "neo4j-cypher-skill")
 	fx.tarballBody = makeTarball(t, "1.0.0", "neo4j-cypher-skill")
+	require.NoError(t, fx.catalog().Refresh(context.Background(), fx.fs))
+	require.Equal(t, 1, fx.tarballHits)
 
 	cat := fx.catalog()
-	cat.Version = "1.0.0" // simulate cached state already at upstream version
-
+	require.NoError(t, cat.Load(fx.fs))
 	require.NoError(t, cat.Refresh(context.Background(), fx.fs))
-	assert.Equal(t, 1, fx.pluginHits)
-	assert.Equal(t, 0, fx.tarballHits, "tarball must not be fetched when version is unchanged")
+	assert.Equal(t, 2, fx.pluginHits)
+	assert.Equal(t, 1, fx.tarballHits, "tarball must not be re-fetched when version, plugin.json and content are unchanged")
+}
+
+// TestRefresh_ReExtracts_WhenSkillAddedWithoutVersionBump locks the regression
+// where upstream added skills to plugin.json without bumping its version: the
+// new plugin.json was cached but their content never was, so installing them
+// failed with "unknown skill".
+func TestRefresh_ReExtracts_WhenSkillAddedWithoutVersionBump(t *testing.T) {
+	fx := newFixture(t)
+	fx.pluginBody = pluginJSONBody("1.0.1", "neo4j-cypher-skill")
+	fx.tarballBody = makeTarball(t, "1.0.1", "neo4j-cypher-skill")
+	require.NoError(t, fx.catalog().Refresh(context.Background(), fx.fs))
+
+	fx.pluginBody = pluginJSONBody("1.0.1", "neo4j-cypher-skill", "neo4j-ontology-skill")
+	fx.tarballBody = makeTarball(t, "1.0.1", "neo4j-cypher-skill", "neo4j-ontology-skill")
+	cat := fx.catalog()
+	require.NoError(t, cat.Load(fx.fs))
+	require.NoError(t, cat.Refresh(context.Background(), fx.fs))
+
+	assert.Equal(t, 2, fx.tarballHits)
+	_, sub, err := cat.Lookup(fx.fs, "neo4j-ontology-skill", "neo4j-cli")
+	require.NoError(t, err)
+	_, err = fs.Stat(sub, "SKILL.md")
+	assert.NoError(t, err)
+}
+
+// TestRefresh_ReExtracts_WhenContentMissing heals a cache whose plugin.json
+// already lists a skill that has no extracted content (left by the bug above).
+func TestRefresh_ReExtracts_WhenContentMissing(t *testing.T) {
+	fx := newFixture(t)
+	fx.pluginBody = pluginJSONBody("1.0.1", "neo4j-cypher-skill", "neo4j-ontology-skill")
+	fx.tarballBody = makeTarball(t, "1.0.1", "neo4j-cypher-skill", "neo4j-ontology-skill")
+	require.NoError(t, fx.catalog().Refresh(context.Background(), fx.fs))
+	require.NoError(t, fx.fs.RemoveAll(filepath.Join(fx.cacheRoot, "content", "1.0.1", "neo4j-ontology-skill")))
+
+	cat := fx.catalog()
+	require.NoError(t, cat.Load(fx.fs))
+	require.NoError(t, cat.Refresh(context.Background(), fx.fs))
+
+	assert.Equal(t, 2, fx.tarballHits)
+	_, _, err := cat.Lookup(fx.fs, "neo4j-ontology-skill", "neo4j-cli")
+	assert.NoError(t, err)
 }
 
 func TestRefresh_ReExtracts_WhenVersionChanged(t *testing.T) {
