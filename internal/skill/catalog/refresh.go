@@ -4,6 +4,7 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,11 +48,11 @@ const maxCompressedTarballBytes int64 = 50 << 20
 //
 // On a successful plugin.json fetch the cache root is created if missing,
 // plugin.json + the fetched-at marker are rewritten, and — only when the
-// upstream version differs from the cached one — the tarball is fetched
+// upstream version, plugin.json or extracted content differ from the cache — the tarball is fetched
 // and extracted into `<cacheRoot>/content/<version>/`. When the upstream
-// version equals the cached version, the tarball download is skipped
-// even if the on-disk content directory is missing (callers that need to
-// force a re-extract should clear the content dir first).
+// version equals the cached version, the tarball download is skipped only
+// when plugin.json is byte-identical to the cached copy and every listed
+// skill already has extracted content.
 //
 // On any network or extraction failure Refresh returns an error;
 // callers decide whether to warn and continue with the previously-cached
@@ -103,6 +104,7 @@ func (c *Catalog) Refresh(ctx context.Context, filesystem afero.Fs) error {
 
 	cachedVersion := c.Version
 	upstreamSkills := skillEntriesFromPluginJSON(pj.Skills)
+	cachedPlugin, _ := afero.ReadFile(filesystem, pluginJSONPath(c.cacheRoot))
 
 	// Tarball fetch + extract happens BEFORE writing plugin.json so a mid-
 	// refresh network or extraction failure leaves the prior cache intact.
@@ -117,7 +119,13 @@ func (c *Catalog) Refresh(ctx context.Context, filesystem afero.Fs) error {
 	// equivalent to the supply-chain risk of trusting any GitHub-hosted asset.
 	// A future upstream PR adding a `sha256` field to plugin.json would let us
 	// verify here via io.TeeReader + sha256.New — tracked separately.
-	if cachedVersion != pj.Version {
+	//
+	// The version alone is not a reliable change signal: skills have been added
+	// upstream without a version bump, which left plugin.json listing skills
+	// whose content was never extracted ("unknown skill" on install). So the
+	// tarball is also re-fetched when plugin.json differs from the cached copy
+	// or any listed skill has no extracted content.
+	if cachedVersion != pj.Version || !bytes.Equal(cachedPlugin, data) || contentMissing(filesystem, c.cacheRoot, pj.Version, upstreamSkills) {
 		tar, terr := fetch(ctx, doer, userAgent, TarballURL)
 		if terr != nil {
 			return fmt.Errorf("catalog: fetch tarball: %w", terr)
@@ -155,6 +163,17 @@ func (c *Catalog) Refresh(ctx context.Context, filesystem afero.Fs) error {
 	c.Version = pj.Version
 	c.Skills = upstreamSkills
 	return nil
+}
+
+// contentMissing reports whether any listed skill has no extracted directory
+// under content/<version>/.
+func contentMissing(filesystem afero.Fs, cacheRoot, version string, skills []SkillEntry) bool {
+	for _, s := range skills {
+		if ok, _ := afero.DirExists(filesystem, filepath.Join(contentPath(cacheRoot, version), s.Name)); !ok {
+			return true
+		}
+	}
+	return false
 }
 
 // pruneStaleContent removes content/<version>/ subtrees whose version

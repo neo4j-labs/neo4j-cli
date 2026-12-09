@@ -170,6 +170,13 @@ func resolveSkillSource(bundle fs.FS, version string, cat *catalog.Catalog, file
 		if lookupErr == nil {
 			return Source{FS: sub, Version: ""}, entry, nil
 		}
+		// A skill the catalog lists but whose content cannot be read is not an
+		// unknown skill: report the real cause instead of masking it.
+		for _, s := range cat.Skills {
+			if s.Name == skillArg {
+				return Source{}, nil, clierr.NewFatalError("skill %s is listed in the catalog but unavailable: %v", skillArg, lookupErr)
+			}
+		}
 	}
 
 	if isAgentName(skillArg) {
