@@ -9,12 +9,7 @@ import (
 )
 
 type statusObj struct {
-	Enabled bool `json:"enabled"`
-	// DoNotTrack is true when DO_NOT_TRACK=1 overrides everything else.
-	DoNotTrack bool `json:"do_not_track"`
-	// TelemetryOff is true when the CLI's telemetry setting is off, which
-	// also switches feedback off.
-	TelemetryOff    bool   `json:"telemetry_off"`
+	Enabled         bool   `json:"enabled"`
 	Endpoint        string `json:"endpoint"`
 	AuthorizedUntil string `json:"authorized_until"`
 	ReceiptsPath    string `json:"receipts_path"`
@@ -28,8 +23,6 @@ var statusFields = []string{"field", "value"}
 func (s statusObj) AsArray() []map[string]any {
 	rows := []map[string]any{
 		{"field": "enabled", "value": s.Enabled},
-		{"field": "do_not_track", "value": s.DoNotTrack},
-		{"field": "telemetry_off", "value": s.TelemetryOff},
 		{"field": "endpoint", "value": s.Endpoint},
 		{"field": "authorized_until", "value": s.AuthorizedUntil},
 		{"field": "receipts_path", "value": s.ReceiptsPath},
@@ -39,9 +32,7 @@ func (s statusObj) AsArray() []map[string]any {
 
 func currentStatus(cfg *clicfg.Config) statusObj {
 	return statusObj{
-		Enabled:         Authorized(cfg, now()) && optOut(cfg) == "",
-		DoNotTrack:      doNotTrack(),
-		TelemetryOff:    telemetryOff(cfg),
+		Enabled:         Authorized(cfg, now()),
 		Endpoint:        endpoint(cfg),
 		AuthorizedUntil: getString(cfg, keyAuthorizedUntil),
 		ReceiptsPath:    receiptsPath(),

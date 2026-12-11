@@ -32,7 +32,7 @@ func newOutcome() outcomeObj {
 func NewAgentCmd(cfg *clicfg.Config) *cobra.Command {
 	var in Input
 
-	long := "Send one structured feedback report about neo4j-cli. Show your draft to the user and ask for approval before each send. Requires a separate standing grant from the person." +
+	long := "Send one structured feedback report about neo4j-cli. Show your draft to the user and ask for approval before each send. Requires a separate standing grant from the person. Automatic usage telemetry settings do not block reports under a live grant; feedback disable revokes that grant." +
 		"\n\n" + dataPolicyBlock
 
 	cmd := &cobra.Command{
@@ -75,15 +75,6 @@ func runSubmit(cmd *cobra.Command, cfg *clicfg.Config, in Input) error {
 func submitReport(ctx context.Context, cfg *clicfg.Config, tree *cobra.Command, in Input) outcomeObj {
 	fs := cfg.Fs()
 	out := newOutcome()
-
-	switch optOut(cfg) {
-	case reasonDoNotTrack:
-		out.Outcome, out.Reason, out.Hint = outcomeSkipped, reasonDoNotTrack, hintDoNotTrack
-		return out
-	case reasonTelemetryOff:
-		out.Outcome, out.Reason, out.Hint = outcomeSkipped, reasonTelemetryOff, hintTelemetryOff
-		return out
-	}
 
 	if reason := authState(cfg, now()); reason != "" {
 		out.Outcome, out.Reason, out.Hint = outcomeFailed, reason, hintEnable
@@ -147,7 +138,7 @@ func finish(cmd *cobra.Command, out outcomeObj) error {
 		return err
 	}
 	switch out.Outcome {
-	case outcomeSent, outcomeSkipped:
+	case outcomeSent:
 		return nil
 	case outcomeRejected:
 		return clierr.NewValidationError("feedback %s: %s", out.Outcome, out.Reason)

@@ -27,7 +27,9 @@ Use `neo4j-cli feedback "describe what happened"` from your terminal to open a p
 
 Coding agents use `neo4j-cli agent-feedback` directly, without installing or registering a feedback tool. After an eligible error, the CLI tells the agent to show you a draft and ask before sending it. The CLI checks your standing grant and rejects report text that looks like queries, credentials, file paths, or other private details.
 
-A person can grant 30 days with `neo4j-cli feedback enable`, check the grant and local receipts with `neo4j-cli feedback status`, or revoke it with `neo4j-cli feedback disable`. The first interactive feedback check and eligible installs or updates can ask `[Y/n]` where Enter grants consent. With no terminal, no consent is granted. `DO_NOT_TRACK=1` and `neo4j-cli config set telemetry false --rw` disable agent reports. `NEO4J_CLI_SKIP_FEEDBACK_PROMPT=1` skips the prompt.
+A person can grant 30 days with `neo4j-cli feedback enable`, check the grant and local receipts with `neo4j-cli feedback status`, or revoke it with `neo4j-cli feedback disable`. The first interactive feedback check and eligible installs or updates can ask `[Y/n]` where Enter grants consent. With no terminal, no consent is granted.
+
+`DO_NOT_TRACK=1` and `neo4j-cli config set telemetry false --rw` disable automatic usage telemetry and suppress automatic feedback consent prompts. They do not block explicit `feedback enable`, feedback hints, or validated reports under a live grant. To stop agent reports, use `neo4j-cli feedback disable`. `NEO4J_CLI_SKIP_FEEDBACK_PROMPT=1` skips only the prompt.
 
 If you manually enabled the earlier preview and still have a `neo4j-feedback` MCP server registered, remove it with `claude mcp remove -s user neo4j-feedback` or `codex mcp remove neo4j-feedback`. The CLI does not modify agent configuration for feedback.
 

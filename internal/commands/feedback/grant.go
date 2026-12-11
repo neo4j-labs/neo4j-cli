@@ -15,12 +15,10 @@ import (
 )
 
 const (
-	defaultDays      = 30
-	maxDays          = 90 // Accept existing preview grants with a longer expiry.
-	endpointEnv      = "NEO4J_CLI_FEEDBACK_ENDPOINT"
-	hintEnable       = "A person can run 'neo4j-cli feedback enable' at their terminal to authorize agent feedback."
-	hintDoNotTrack   = "DO_NOT_TRACK=1 is set, so feedback is off. Do not try to work around it."
-	hintTelemetryOff = "Telemetry is off, so feedback is off. Do not try to work around it."
+	defaultDays = 30
+	maxDays     = 90 // Accept existing preview grants with a longer expiry.
+	endpointEnv = "NEO4J_CLI_FEEDBACK_ENDPOINT"
+	hintEnable  = "A person can run 'neo4j-cli feedback enable' at their terminal to authorize agent feedback."
 )
 
 // OfferGrant is the interactive lifecycle hook. It quietly skips unattended
@@ -32,7 +30,7 @@ func OfferGrant(cmd *cobra.Command, cfg *clicfg.Config) {
 }
 
 func offerGrant(cmd *cobra.Command, cfg *clicfg.Config, first bool) error {
-	if invokerLabel() != "human" || optOut(cfg) != "" || lookupEnv("NEO4J_CLI_SKIP_FEEDBACK_PROMPT") == "1" {
+	if invokerLabel() != "human" || grantPromptSuppressed(cfg) || lookupEnv("NEO4J_CLI_SKIP_FEEDBACK_PROMPT") == "1" {
 		return nil
 	}
 	at := now().UTC()

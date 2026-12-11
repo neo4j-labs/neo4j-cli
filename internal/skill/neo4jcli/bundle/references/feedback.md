@@ -38,7 +38,7 @@ neo4j-cli feedback disable --format json
 
 Grant agent feedback for 30 days
 
-Authorize coding agents to send validated feedback for 30 days. A person must run this command in their own terminal. The command prints the destination and does not send a report.
+Authorize coding agents to send validated feedback for 30 days, even when automatic usage telemetry is disabled. A person must run this command in their own terminal. The command prints the destination and does not send a report. Revoke with neo4j-cli feedback disable.
 
 Usage: `neo4j-cli feedback enable [flags]`
 

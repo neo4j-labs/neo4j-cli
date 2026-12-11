@@ -19,7 +19,6 @@ import (
 // Outcomes of a submit attempt.
 const (
 	outcomeSent     = "sent"
-	outcomeSkipped  = "skipped"
 	outcomeRejected = "rejected"
 	outcomeFailed   = "failed"
 	outcomeUnknown  = "unknown"

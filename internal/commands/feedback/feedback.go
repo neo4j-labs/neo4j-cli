@@ -81,7 +81,7 @@ func IsInvocation(args []string) bool {
 // ErrorHint adds a pointer only on agent failures. It never modifies config or
 // sends anything, and writes to stderr outside the structured error envelope.
 func ErrorHint(cfg *clicfg.Config, w io.Writer) {
-	if !detectAgent() || optOut(cfg) != "" || getString(cfg, keyDeclined) == "true" {
+	if !detectAgent() {
 		return
 	}
 	ep := endpoint(cfg)
@@ -91,5 +91,9 @@ func ErrorHint(cfg *clicfg.Config, w io.Writer) {
 	if ep == "" || !endpointAllowed(ep) {
 		return
 	}
-	_, _ = fmt.Fprintln(w, "hint: Agents can report Neo4j CLI friction. Draft the report, ask the user, then run 'neo4j-cli agent-feedback'.")
+	hint := "hint: Agents can report Neo4j CLI friction. Draft the report, ask the user, then run 'neo4j-cli agent-feedback'."
+	if !Authorized(cfg, now()) {
+		hint += " " + hintEnable
+	}
+	_, _ = fmt.Fprintln(w, hint)
 }

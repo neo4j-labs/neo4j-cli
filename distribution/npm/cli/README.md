@@ -24,7 +24,7 @@ neo4j-cli aura instance list --format table
 
 ## Agent feedback
 
-Coding agents can send validated CLI reports only after a person grants consent with `neo4j-cli feedback enable`. No feedback tool needs to be registered. Revoke with `neo4j-cli feedback disable`; `DO_NOT_TRACK=1` or telemetry off also blocks agent reports. To draft a public GitHub issue yourself, use `neo4j-cli feedback "describe what happened"` and review the draft before submitting.
+Coding agents can send validated CLI reports only after a person grants consent with `neo4j-cli feedback enable`. No feedback tool needs to be registered. Revoke with `neo4j-cli feedback disable`. `DO_NOT_TRACK=1` or telemetry off suppresses automatic consent prompts, but does not block explicit enablement or reports under a live grant. To draft a public GitHub issue yourself, use `neo4j-cli feedback "describe what happened"` and review the draft before submitting.
 
 ## Supported platforms
 

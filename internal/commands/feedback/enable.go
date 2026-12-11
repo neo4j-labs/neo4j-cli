@@ -15,7 +15,7 @@ func newEnableCmd(cfg *clicfg.Config) *cobra.Command {
 	var ep string
 	cmd := &cobra.Command{
 		Use: "enable", Short: "Grant agent feedback for 30 days",
-		Long: "Authorize coding agents to send validated feedback for 30 days. A person must run this command in their own terminal. The command prints the destination and does not send a report.",
+		Long: "Authorize coding agents to send validated feedback for 30 days, even when automatic usage telemetry is disabled. A person must run this command in their own terminal. The command prints the destination and does not send a report. Revoke with neo4j-cli feedback disable.",
 		Example: `# Grant feedback for 30 days at a terminal
 neo4j-cli feedback enable --rw
 
@@ -24,9 +24,6 @@ neo4j-cli feedback enable --rw --format json`,
 		Annotations: map[string]string{"write": "true"}, Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cmd.SilenceUsage = true
-			if reason := optOut(cfg); reason != "" {
-				return clierr.NewUsageError("feedback is off: %s", reason)
-			}
 			if invokerLabel() != "human" {
 				return clierr.NewAuthError("only a person at a terminal can run neo4j-cli feedback enable")
 			}

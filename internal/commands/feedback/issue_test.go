@@ -52,5 +52,39 @@ func TestRoleAndHint(t *testing.T) {
 	t.Setenv("DO_NOT_TRACK", "1")
 	stderr.Reset()
 	ErrorHint(cfg, &stderr)
-	assert.Empty(t, stderr.String())
+	assert.Contains(t, stderr.String(), "neo4j-cli feedback enable")
+}
+
+func TestErrorHint_FollowsGrantRegardlessOfTrackingOptOut(t *testing.T) {
+	for _, mode := range trackingOptOutModes {
+		for _, state := range []string{"missing", "expired", "declined", "authorized"} {
+			t.Run(mode+"/"+state, func(t *testing.T) {
+				withSeams(t, true, "claude-code")
+				cfg := newTestConfig(t)
+				setTrackingOptOut(t, cfg, mode)
+				switch state {
+				case "authorized":
+					enableFor(t, cfg, loopback)
+				case "expired":
+					require.NoError(t, cfg.Global.Set(keyAuthorizedUntil, "2000-01-01T00:00:00Z"))
+				case "declined":
+					require.NoError(t, cfg.Global.Set(keyDeclined, "true"))
+				}
+				var stderr bytes.Buffer
+				ErrorHint(cfg, &stderr)
+				assert.Contains(t, stderr.String(), "ask the user")
+				assert.Contains(t, stderr.String(), "neo4j-cli agent-feedback")
+				if state == "authorized" {
+					assert.NotContains(t, stderr.String(), "neo4j-cli feedback enable")
+				} else {
+					assert.Contains(t, stderr.String(), "neo4j-cli feedback enable")
+				}
+				assert.Empty(t, getString(cfg, keyLastAsk))
+				withSeams(t, false, "")
+				stderr.Reset()
+				ErrorHint(cfg, &stderr)
+				assert.Empty(t, stderr.String(), "human failures do not carry the agent hint")
+			})
+		}
+	}
 }

@@ -112,15 +112,6 @@ function Add-ToUserPath {
 }
 
 # -- Agent feedback (opt-in) --------------------------------------------------
-# Mirrors the "Agent feedback" section of install-neo4j-cli.sh. Offered only
-# when this build ships `neo4j-cli feedback enable` (look for its --accept
-# flag). Enables nothing unless a person types y: no environment variable
-# answers for them (only NEO4J_CLI_SKIP_FEEDBACK_PROMPT=1 suppresses the
-# question), there is no prompt without a terminal, and none under
-# DO_NOT_TRACK=1 or with telemetry off. The default answer is No. With no
-# terminal (CI), or when a coding agent runs this script even with a terminal,
-# it registers the inert tool instead, so the first report still gets a human
-# decision, and says how to turn feedback on.
 function Invoke-FeedbackSetup {
     param([string] $Cli, [bool] $Interactive)
     if (-not $Interactive -or $Env:NEO4J_CLI_SKIP_FEEDBACK_PROMPT -eq '1' -or $Env:DO_NOT_TRACK -eq '1') { return }

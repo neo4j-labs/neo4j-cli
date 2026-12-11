@@ -125,7 +125,7 @@ Set `$Env:NEO4J_CLI_SKIP_FEEDBACK_PROMPT = "1"` to skip the agent feedback quest
 
 ## Agent feedback (opt-in, both scripts)
 
-A person at a terminal can authorize coding agents to send short reports to Mixpanel for 30 days. On an eligible run, the CLI asks `[Y/n]`; pressing Enter accepts. An unattended install or an agent never grants permission or registers anything. Choose No, set `NEO4J_CLI_SKIP_FEEDBACK_PROMPT=1` to skip the question, or turn off telemetry to disable the reporting channel. To manage the grant manually, use `neo4j-cli feedback enable` or `neo4j-cli feedback disable`.
+A person at a terminal can authorize coding agents to send short reports to Mixpanel for 30 days. On an eligible run, the CLI asks `[Y/n]`; pressing Enter accepts. An unattended install or an agent never grants permission or registers anything. Choose No to decline, or set `NEO4J_CLI_SKIP_FEEDBACK_PROMPT=1` to skip the question. `DO_NOT_TRACK=1` or telemetry off also suppresses the question, but does not block explicit enablement or reports under an existing grant. To manage the grant manually, use `neo4j-cli feedback enable` or `neo4j-cli feedback disable`; disabling feedback revokes permission to send.
 
 ## Release asset naming
 
