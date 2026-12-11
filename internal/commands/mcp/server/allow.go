@@ -49,9 +49,7 @@ type Gates struct {
 // command-path prefixes: `update` swaps the running binary out from under the
 // server, `mcp` would spawn a server inside a server, `completion` emits shell
 // code for a shell the model does not have, and `history clear` destroys the
-// audit trail of what the model did. `feedback` has its own MCP server
-// (`feedback serve`) with its own consent; it must not be reachable here,
-// where a tool call could run `feedback enable --accept` for the person.
+// audit trail of what the model did. Feedback is only available directly at the CLI.
 // `k8s` is a flag-gated preview that spends real cluster resources and whose
 // `instance connect` runs a long-lived port-forward; the whole group stays
 // denied until the flag is promoted and the policy is decided per leaf.
@@ -61,6 +59,7 @@ var deniedPaths = [][]string{
 	{"completion"},
 	{"history", "clear"},
 	{"feedback"},
+	{"agent-feedback"},
 	{"k8s"},
 }
 

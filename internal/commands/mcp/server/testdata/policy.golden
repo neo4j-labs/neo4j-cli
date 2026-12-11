@@ -49,6 +49,7 @@ admin user rename	write
 admin user set-password	write
 admin user suspend	write
 agent-context	allow
+agent-feedback	deny
 aura	allow
 aura agent	gated:allow-aura
 aura agent create	gated:allow-aura
@@ -197,10 +198,7 @@ docker stop	write
 feedback	deny
 feedback disable	deny
 feedback enable	deny
-feedback register	deny
-feedback serve	deny
 feedback status	deny
-feedback submit	deny
 history	allow
 history clear	deny
 history list	allow

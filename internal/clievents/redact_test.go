@@ -542,40 +542,40 @@ func TestRedactArgs_FeedbackSubmitMasksReportText(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"space form", []string{"feedback", "submit", "--category", "unclear_error", "--expected", text, "--observed", text, "--command", "query", "--error-code", "usage_error", "--agent-model", "m"},
-			"feedback submit --category unclear_error --expected *** --observed *** --command *** --error-code *** --agent-model ***"},
-		{"equals form", []string{"feedback", "submit", "--expected=" + text, "--observed=" + text},
-			"feedback submit --expected=*** --observed=***"},
-		{"global flags first", []string{"--format", "json", "feedback", "submit", "--observed", text},
-			"--format json feedback submit --observed ***"},
-		{"request id and category stay", []string{"feedback", "submit", "--category", "other_friction", "--request-id", "abc"},
-			"feedback submit --category other_friction --request-id abc"},
-		{"global flag between the command words", []string{"feedback", "--format", "json", "submit", "--observed", text},
-			"feedback --format json submit --observed ***"},
-		{"global flag equals form between the words", []string{"feedback", "--format=json", "submit", "--observed=" + text},
-			"feedback --format=json submit --observed=***"},
-		{"unquoted words after a value", []string{"feedback", "submit", "--observed", "ada@example.com", "words", "unquoted"},
-			"feedback submit --observed *** *** ***"},
-		{"misspelled flag", []string{"feedback", "submit", "--observd", "ada@example.com"},
-			"feedback submit *** ***"},
-		{"misspelled flag equals form", []string{"feedback", "submit", "--observd=ada@example.com"},
-			"feedback submit ***"},
-		{"repeated flag", []string{"feedback", "submit", "--expected", "a", "--expected", "ada@example.com"},
-			"feedback submit --expected *** --expected ***"},
-		{"value that looks like a flag", []string{"feedback", "submit", "--expected", "--observed", "ada@example.com"},
-			"feedback submit --expected *** ***"},
-		{"everything after --", []string{"feedback", "submit", "--", "ada@example.com", "--category", "x"},
-			"feedback submit *** *** *** ***"},
-		{"report text in a visible flag", []string{"feedback", "submit", "--category", text, "--request-id=" + text},
-			"feedback submit --category *** --request-id=***"},
-		{"report flag before the command words", []string{"feedback", "--observed", text, "submit", "--category", "other_friction"},
-			"feedback --observed *** submit --category other_friction"},
-		{"report flag equals form before feedback", []string{"--observed=" + text, "feedback", "submit"},
-			"--observed=*** feedback submit"},
-		{"report flag before feedback", []string{"--expected", text, "feedback", "--command", "x", "submit"},
-			"--expected *** feedback --command *** submit"},
-		{"help stays readable", []string{"feedback", "submit", "--help"},
-			"feedback submit --help"},
+		{"space form", []string{"agent-feedback", "--category", "unclear_error", "--expected", text, "--observed", text, "--command", "query", "--error-code", "usage_error", "--model", "m"},
+			"agent-feedback --category unclear_error --expected *** --observed *** --command *** --error-code *** --model ***"},
+		{"equals form", []string{"agent-feedback", "--expected=" + text, "--observed=" + text},
+			"agent-feedback --expected=*** --observed=***"},
+		{"global flags first", []string{"--format", "json", "agent-feedback", "--observed", text},
+			"--format json agent-feedback --observed ***"},
+		{"request id and category stay", []string{"agent-feedback", "--category", "other_friction", "--request-id", "abc"},
+			"agent-feedback --category other_friction --request-id abc"},
+		{"global flag after the command", []string{"agent-feedback", "--format", "json", "--observed", text},
+			"agent-feedback --format json --observed ***"},
+		{"global flag equals form after the command", []string{"agent-feedback", "--format=json", "--observed=" + text},
+			"agent-feedback --format=json --observed=***"},
+		{"unquoted words after a value", []string{"agent-feedback", "--observed", "ada@example.com", "words", "unquoted"},
+			"agent-feedback --observed *** *** ***"},
+		{"misspelled flag", []string{"agent-feedback", "--observd", "ada@example.com"},
+			"agent-feedback *** ***"},
+		{"misspelled flag equals form", []string{"agent-feedback", "--observd=ada@example.com"},
+			"agent-feedback ***"},
+		{"repeated flag", []string{"agent-feedback", "--expected", "a", "--expected", "ada@example.com"},
+			"agent-feedback --expected *** --expected ***"},
+		{"value that looks like a flag", []string{"agent-feedback", "--expected", "--observed", "ada@example.com"},
+			"agent-feedback --expected *** ***"},
+		{"everything after --", []string{"agent-feedback", "--", "ada@example.com", "--category", "x"},
+			"agent-feedback *** *** *** ***"},
+		{"report text in a visible flag", []string{"agent-feedback", "--category", text, "--request-id=" + text},
+			"agent-feedback --category *** --request-id=***"},
+		{"report flag before the command words", []string{"--observed", text, "agent-feedback", "--category", "other_friction"},
+			"--observed *** agent-feedback --category other_friction"},
+		{"report flag equals form before feedback", []string{"--observed=" + text, "agent-feedback"},
+			"--observed=*** agent-feedback"},
+		{"report flag before feedback", []string{"--expected", text, "--command", "x", "agent-feedback"},
+			"--expected *** --command *** agent-feedback"},
+		{"help stays readable", []string{"agent-feedback", "--help"},
+			"agent-feedback --help"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := RedactArgs(tc.args)
@@ -590,9 +590,24 @@ func TestRedactArgs_FeedbackSubmitMasksReportText(t *testing.T) {
 }
 
 func TestRedactArgs_FeedbackFlagNamesElsewhereAreUntouched(t *testing.T) {
-	for _, args := range [][]string{{"docker", "exec", "--command", "ls"}, {"feedback", "status", "--command", "x"}} {
+	for _, args := range [][]string{{"docker", "exec", "--command", "ls"}} {
 		if got, want := RedactArgs(args), strings.Join(args, " "); got != want {
 			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestRedactArgs_DirectFeedback(t *testing.T) {
+	cases := [][]string{
+		{"--format", "json", "agent-feedback", "--observed", "test-private-text", "--model", "test-private-text"},
+		{"feedback", "test-private-text"},
+		{"feedback", "--", "test-private-text"},
+		{"feedback", "test-private-text", "submit"},
+		{"feedback", "status", "--command", "test-private-text"},
+	}
+	for _, args := range cases {
+		if strings.Contains(RedactArgs(args), "test-private-text") {
+			t.Fatalf("feedback payload was not masked for %q", args[0])
 		}
 	}
 }

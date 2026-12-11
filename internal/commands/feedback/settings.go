@@ -18,21 +18,16 @@ import (
 const (
 	keyAuthorizedUntil = "feedback.authorized-until"
 	keyEndpoint        = "feedback.endpoint"
-	keyInstructions    = "feedback.instructions"
+	keyLastAsk         = "feedback.last-ask"
+	keyDeclined        = "feedback.declined"
 )
 
-// Authorization reasons reported by `submit` when it skips.
 const (
-	reasonNotEnabled   = "not_enabled"
-	reasonExpired      = "authorization_expired"
-	reasonDoNotTrack   = "do_not_track"
-	reasonTelemetryOff = "telemetry_off"
+	reasonNotEnabled = "not_enabled"
+	reasonExpired    = "authorization_expired"
 )
 
-// getString reads key from the config file on every call rather than from the
-// values loaded at startup, so a long-running `feedback serve` sees a
-// `feedback disable`, an expiry or a decline written by another process. An
-// unreadable file reads as unset, which fails closed: not authorized.
+// getString reads current state; an unreadable value is treated as unset.
 func getString(cfg *clicfg.Config, key string) string {
 	v, err := cfg.Global.ReadFresh(key)
 	if err != nil {
@@ -47,25 +42,10 @@ func setValues(cfg *clicfg.Config, kv ...[2]string) error {
 	return cfg.Global.SetValues(kv...)
 }
 
-// doNotTrack reports whether DO_NOT_TRACK=1 is set. It switches feedback off
-// everywhere it could send or ask; it can never switch anything on.
-func doNotTrack() bool { return lookupEnv("DO_NOT_TRACK") == "1" }
-
-// telemetryOff reports whether the person turned the CLI's telemetry off
-// (`neo4j-cli config set telemetry false`). Feedback follows that setting.
-func telemetryOff(cfg *clicfg.Config) bool { return getString(cfg, "telemetry") == "false" }
-
-// optOut returns why the person's privacy settings switch feedback off, or ""
-// when they don't: DO_NOT_TRACK=1, or telemetry turned off. Either wins over an
-// authorization, and neither can ever switch anything on.
-func optOut(cfg *clicfg.Config) string {
-	switch {
-	case doNotTrack():
-		return reasonDoNotTrack
-	case telemetryOff(cfg):
-		return reasonTelemetryOff
-	}
-	return ""
+// Tracking opt-outs suppress unsolicited grant prompts, not explicit grants
+// or reports authorized by a person.
+func grantPromptSuppressed(cfg *clicfg.Config) bool {
+	return lookupEnv("DO_NOT_TRACK") == "1" || getString(cfg, "telemetry") == "false"
 }
 
 // authorizedUntil returns the stored expiry. An expiry further ahead than
@@ -95,6 +75,10 @@ func authState(cfg *clicfg.Config, now time.Time) string {
 // Authorized reports whether authorized-until parses as RFC3339 and is after now.
 func Authorized(cfg *clicfg.Config, now time.Time) bool {
 	return authState(cfg, now) == ""
+}
+
+func authorize(cfg *clicfg.Config, ep string, at time.Time) error {
+	return setValues(cfg, [2]string{keyEndpoint, ep}, [2]string{keyAuthorizedUntil, at.UTC().Add(defaultDays * 24 * time.Hour).Format(time.RFC3339)}, [2]string{keyLastAsk, at.UTC().Format(time.RFC3339)}, [2]string{keyDeclined, ""})
 }
 
 func endpoint(cfg *clicfg.Config) string { return getString(cfg, keyEndpoint) }

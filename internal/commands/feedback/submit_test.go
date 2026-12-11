@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -19,7 +20,7 @@ import (
 )
 
 var validArgs = []string{
-	"feedback", "submit",
+	"agent-feedback",
 	"--category", "unexpected_behavior",
 	"--expected", baseExpected,
 	"--observed", baseObserved,
@@ -43,7 +44,7 @@ func counting(t *testing.T, status int, body string) (*httptest.Server, *atomic.
 }
 
 func TestSubmit_OutcomeTable(t *testing.T) {
-	withSeams(t, false, "")
+	withSeams(t, true, "")
 	old := sendTimeout
 	t.Cleanup(func() { sendTimeout = old })
 
@@ -65,14 +66,14 @@ func TestSubmit_OutcomeTable(t *testing.T) {
 			},
 			args: validArgs, wantOut: "sent", wantExit: 0, wantHits: 1,
 		},
-		{name: "skipped not_enabled", args: validArgs, wantOut: "skipped", wantReason: "not_enabled", wantExit: 0},
+		{name: "refuses without a grant", args: validArgs, wantOut: "failed", wantReason: "not_enabled", wantExit: 1},
 		{
 			name: "skipped authorization_expired",
 			setup: func(t *testing.T) (string, *atomic.Int32) {
 				srv, h, _ := counting(t, 202, `{"status":1,"error":null}`)
 				return srv.URL + "#expired", h
 			},
-			args: validArgs, wantOut: "skipped", wantReason: "authorization_expired", wantExit: 0,
+			args: validArgs, wantOut: "failed", wantReason: "authorization_expired", wantExit: 1,
 		},
 		{
 			name: "rejected invalid_input",
@@ -80,7 +81,7 @@ func TestSubmit_OutcomeTable(t *testing.T) {
 				srv, h, _ := counting(t, 202, `{"status":1,"error":null}`)
 				return srv.URL, h
 			},
-			args:    []string{"feedback", "submit", "--category", "praise", "--expected", baseExpected, "--observed", baseObserved},
+			args:    []string{"agent-feedback", "--category", "praise", "--expected", baseExpected, "--observed", baseObserved},
 			wantOut: "rejected", wantReason: "invalid_input", wantExit: 6, wantNoPay: true,
 		},
 		{
@@ -89,7 +90,7 @@ func TestSubmit_OutcomeTable(t *testing.T) {
 				srv, h, _ := counting(t, 202, `{"status":1,"error":null}`)
 				return srv.URL, h
 			},
-			args:    []string{"feedback", "submit", "--category", "unclear_error", "--expected", baseExpected, "--observed", "Owner was z.okonkwo@canary-example.test"},
+			args:    []string{"agent-feedback", "--category", "unclear_error", "--expected", baseExpected, "--observed", "Owner was z.okonkwo@canary-example.test"},
 			wantOut: "rejected", wantReason: "policy_violation", wantExit: 6, wantNoPay: true,
 		},
 		{
@@ -185,8 +186,11 @@ func TestSubmit_OutcomeTable(t *testing.T) {
 				assert.Nil(t, out["payload"], "payload is echoed only when sent")
 			}
 
-			if tc.wantOut == "skipped" {
-				assert.Empty(t, out["receipt_path"], "skips write no receipt")
+			if tc.wantReason == reasonNotEnabled || tc.wantReason == reasonExpired {
+				assert.Empty(t, out["receipt_path"], "an authorization refusal writes no receipt")
+				assert.Contains(t, out["hint"], "neo4j-cli feedback enable")
+				_, statErr := cfg.Fs().Stat(receiptsPath())
+				require.ErrorIs(t, statErr, os.ErrNotExist)
 				return
 			}
 			lines := readReceipts(t, cfg.Fs(), receiptsPath())
@@ -202,13 +206,13 @@ func TestSubmit_OutcomeTable(t *testing.T) {
 }
 
 func TestSubmit_RejectionNeverEchoesMatchedText(t *testing.T) {
-	withSeams(t, false, "")
+	withSeams(t, true, "")
 	srv, hits, _ := counting(t, 202, `{"status":1,"error":null}`)
 	cfg := newTestConfig(t)
 	enableFor(t, cfg, srv.URL)
 
 	secret := "password=Hunter2Hunter2"
-	stdout, stderr, err := runCmd(t, newTestApp(cfg), "feedback", "submit", "--category", "unclear_error",
+	stdout, stderr, err := runCmd(t, newTestApp(cfg), "agent-feedback", "--category", "unclear_error",
 		"--expected", baseExpected, "--observed", "It failed even with "+secret)
 	assert.Equal(t, 6, exitCode(err))
 	assert.NotContains(t, stdout, "Hunter2")
@@ -228,12 +232,12 @@ func TestSubmit_RejectionNeverEchoesMatchedText(t *testing.T) {
 }
 
 func TestSubmit_DroppedFieldsAndHarness(t *testing.T) {
-	withSeams(t, false, "codex")
+	withSeams(t, true, "codex")
 	srv, _, last := counting(t, 202, `{"status":1,"error":null}`)
 	cfg := newTestConfig(t)
 	enableFor(t, cfg, srv.URL)
 
-	stdout, _, err := runCmd(t, newTestApp(cfg), with("--command", "query --uri x", "--agent-model", "MyCustomBot", "--error-code", "usage_error")...)
+	stdout, _, err := runCmd(t, newTestApp(cfg), with("--command", "query --uri x", "--model", "MyCustomBot", "--error-code", "usage_error")...)
 	require.NoError(t, err)
 	out := parseJSON(t, stdout)
 	assert.ElementsMatch(t, []any{"command_id", "agent.model"}, out["dropped_fields"])
@@ -247,12 +251,12 @@ func TestSubmit_DroppedFieldsAndHarness(t *testing.T) {
 	assert.Equal(t, "cli", sent["surface"])
 	assert.Equal(t, runtime.GOOS, sent["$os"])
 	assert.Equal(t, runtime.GOARCH, sent["os_arch"])
-	assert.Equal(t, "human", sent["invoker"], "the seam reports a person when no agent is detected")
+	assert.Equal(t, "agent", sent["invoker"])
 	assert.Equal(t, out["payload"].(map[string]any)["os"], sent["$os"], "the receipt payload shows what was sent")
 }
 
 func TestSubmit_CommandAllowListAndRequestID(t *testing.T) {
-	withSeams(t, false, "")
+	withSeams(t, true, "")
 	srv, _, last := counting(t, 202, `{"status":1,"error":null}`)
 	cfg := newTestConfig(t)
 	enableFor(t, cfg, srv.URL)
@@ -271,7 +275,7 @@ func TestSubmit_CommandAllowListAndRequestID(t *testing.T) {
 }
 
 func TestSubmit_StdoutIsOneDocumentWhateverFormat(t *testing.T) {
-	withSeams(t, false, "")
+	withSeams(t, true, "")
 	srv, _, _ := counting(t, 202, `{"status":1,"error":null}`)
 	cfg := newTestConfig(t)
 	enableFor(t, cfg, srv.URL)
@@ -282,18 +286,18 @@ func TestSubmit_StdoutIsOneDocumentWhateverFormat(t *testing.T) {
 }
 
 func TestSubmit_HelpText(t *testing.T) {
-	cmd := newSubmitCmd(newTestConfig(t))
+	cmd := NewAgentCmd(newTestConfig(t))
 	assert.Equal(t, submitShort, cmd.Short)
 	assert.Contains(t, cmd.Long, dataPolicyBlock)
-	assert.Equal(t, groupShort, NewCmd(newTestConfig(t)).Short)
+	assert.Contains(t, cmd.Long, "ask for approval")
 }
 
 func TestSubmit_TooLongIsRejectedWithoutNetwork(t *testing.T) {
-	withSeams(t, false, "")
+	withSeams(t, true, "")
 	srv, hits, _ := counting(t, 202, `{"status":1,"error":null}`)
 	cfg := newTestConfig(t)
 	enableFor(t, cfg, srv.URL)
-	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "submit", "--category", "unexpected_behavior",
+	stdout, _, err := runCmd(t, newTestApp(cfg), "agent-feedback", "--category", "unexpected_behavior",
 		"--expected", strings.Repeat("a", 256), "--observed", baseObserved)
 	assert.Equal(t, 6, exitCode(err))
 	out := parseJSON(t, stdout)

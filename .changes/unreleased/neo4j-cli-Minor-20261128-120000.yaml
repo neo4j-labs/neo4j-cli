@@ -1,0 +1,4 @@
+project: neo4j-cli
+kind: Minor
+body: Coding agents can discover feedback after CLI errors and send reports directly after asking for approval without installing or registering a tool. People can grant 30 days of agent feedback at a terminal or open a prefilled public GitHub issue draft. Telemetry opt-outs suppress automatic consent prompts but do not block explicit enablement or reports under a live grant; feedback disable revokes permission. Feedback status reports the grant without telemetry override fields. Reports containing bare hostnames, additional data-file types or credential-shaped text are rejected locally, while recognised procedure names and standard error codes remain reportable; malformed agent labels are omitted.
+time: 2026-11-28T12:00:00Z

@@ -4,162 +4,149 @@
 package feedback
 
 import (
-	"context"
-	"net/http"
-	"net/http/httptest"
-	"sync/atomic"
+	"strings"
 	"testing"
+	"time"
 
-	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/neo4j/cli/internal/clicfg"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestDoNotTrack_EnableRefuses(t *testing.T) {
-	withSeams(t, false, "")
-	cfg := newTestConfig(t)
-	t.Setenv("DO_NOT_TRACK", "1")
-	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--accept", "--endpoint", loopback)
-	assert.Equal(t, 2, exitCode(err))
-	assert.Empty(t, stdout, "no disclosure is printed")
-	assert.False(t, Authorized(cfg, now()), "a refused enable must not authorize")
-	assert.Empty(t, endpoint(cfg), "a refused enable must not store the endpoint")
-}
+var trackingOptOutModes = []string{"do_not_track", "telemetry_off", "both"}
 
-func TestDoNotTrack_OnlyOneCountsAsSet(t *testing.T) {
-	withSeams(t, false, "")
-	for _, v := range []string{"", "0", "true"} {
-		cfg := newTestConfig(t)
-		t.Setenv("DO_NOT_TRACK", v)
-		_, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--accept", "--endpoint", loopback, "--register=false")
-		require.NoError(t, err, "DO_NOT_TRACK=%q", v)
-	}
-}
-
-func TestDoNotTrack_SubmitSkipsEvenWhenEnabled(t *testing.T) {
-	withSeams(t, false, "")
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
-	t.Cleanup(srv.Close)
-	cfg := newTestConfig(t)
-	enableFor(t, cfg, srv.URL)
-	t.Setenv("DO_NOT_TRACK", "1")
-
-	stdout, _, err := runCmd(t, newTestApp(cfg), with()...)
-	require.NoError(t, err)
-	out := parseJSON(t, stdout)
-	assert.Equal(t, "skipped", out["outcome"])
-	assert.Equal(t, "do_not_track", out["reason"])
-	assert.Empty(t, out["receipt_path"], "nothing is recorded")
-	assert.EqualValues(t, 0, hits.Load())
-}
-
-func TestDoNotTrack_ToolSkipsWithoutAsking(t *testing.T) {
-	withSeams(t, false, "claude-code")
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
-	t.Cleanup(srv.Close)
-
-	for _, enabled := range []bool{true, false} {
-		cs := connectToolClient(t, srv, enabled) // resets DO_NOT_TRACK, so set it afterwards
-		t.Setenv("DO_NOT_TRACK", "1")
-		res, err := cs.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "feedback_submit",
-			Arguments: map[string]any{"category": "unclear_error", "expected": baseExpected, "observed": baseObserved}})
-		require.NoError(t, err)
-		assert.False(t, res.IsError)
-		out := toolOutcome(t, res)
-		assert.Equal(t, "skipped", out["outcome"], "enabled=%v", enabled)
-		assert.Equal(t, "do_not_track", out["reason"])
-	}
-	assert.EqualValues(t, 0, hits.Load())
-}
-
-func TestDoNotTrack_StatusShowsOverrideAndDisableStillWorks(t *testing.T) {
-	withSeams(t, false, "")
-	cfg := newTestConfig(t)
-	enableFor(t, cfg, loopback)
-	t.Setenv("DO_NOT_TRACK", "1")
-
-	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "status")
-	require.NoError(t, err)
-	st := parseJSON(t, stdout)
-	assert.Equal(t, false, st["enabled"])
-	assert.Equal(t, true, st["do_not_track"])
-
-	_, _, err = runCmd(t, newTestApp(cfg), "feedback", "disable")
-	require.NoError(t, err)
-	assert.False(t, Authorized(cfg, now()))
-}
-
-func TestStatus_DoNotTrackFalseByDefault(t *testing.T) {
-	cfg := newTestConfig(t)
-	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "status")
-	require.NoError(t, err)
-	assert.Equal(t, false, parseJSON(t, stdout)["do_not_track"])
-}
-
-// telemetryOffConfig returns a test config whose CLI telemetry is turned off,
-// as `neo4j-cli config set telemetry false` stores it.
-func telemetryOffConfig(t *testing.T) *clicfg.Config {
+func setTrackingOptOut(t *testing.T, cfg *clicfg.Config, mode string) {
 	t.Helper()
-	cfg := newTestConfig(t)
-	require.NoError(t, cfg.Global.Set("telemetry", "false"))
-	return cfg
-}
-
-func TestTelemetryOff_EnableRefusesBeforeTheAgentCheck(t *testing.T) {
-	withSeams(t, true, "claude-code") // even under an agent, the opt-out is what is reported
-	cfg := telemetryOffConfig(t)
-	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--accept", "--endpoint", loopback)
-	assert.Equal(t, 2, exitCode(err))
-	assert.Empty(t, stdout, "no disclosure is printed")
-	assert.False(t, Authorized(cfg, now()))
-}
-
-func TestTelemetryOff_SubmitSkipsEvenWhenEnabled(t *testing.T) {
-	withSeams(t, false, "")
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
-	t.Cleanup(srv.Close)
-	cfg := newTestConfig(t)
-	enableFor(t, cfg, srv.URL)
-	require.NoError(t, cfg.Global.Set("telemetry", "false"))
-
-	stdout, _, err := runCmd(t, newTestApp(cfg), with()...)
-	require.NoError(t, err)
-	out := parseJSON(t, stdout)
-	assert.Equal(t, "skipped", out["outcome"])
-	assert.Equal(t, "telemetry_off", out["reason"])
-	assert.EqualValues(t, 0, hits.Load())
-}
-
-func TestTelemetryOff_ToolSkipsWithoutAsking(t *testing.T) {
-	withSeams(t, false, "claude-code")
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
-	t.Cleanup(srv.Close)
-
-	for _, enabled := range []bool{true, false} {
-		cs, cfg := connectToolClientWithConfig(t, srv, enabled)
-		require.NoError(t, cfg.Global.Set("telemetry", "false"))
-		res, err := cs.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "feedback_submit",
-			Arguments: map[string]any{"category": "unclear_error", "expected": baseExpected, "observed": baseObserved}})
-		require.NoError(t, err)
-		out := toolOutcome(t, res)
-		assert.Equal(t, "skipped", out["outcome"], "enabled=%v", enabled)
-		assert.Equal(t, "telemetry_off", out["reason"])
+	if mode == "do_not_track" || mode == "both" {
+		t.Setenv("DO_NOT_TRACK", "1")
 	}
-	assert.EqualValues(t, 0, hits.Load())
+	if mode == "telemetry_off" || mode == "both" {
+		require.NoError(t, cfg.Global.Set("telemetry", "false"))
+	}
 }
 
-func TestTelemetryOff_StatusShowsIt(t *testing.T) {
-	cfg := newTestConfig(t)
-	enableFor(t, cfg, loopback)
-	require.NoError(t, cfg.Global.Set("telemetry", "false"))
-	stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "status")
-	require.NoError(t, err)
-	st := parseJSON(t, stdout)
-	assert.Equal(t, false, st["enabled"])
-	assert.Equal(t, true, st["telemetry_off"])
+func TestTrackingOptOut_ExplicitGrantAndSend(t *testing.T) {
+	for _, mode := range trackingOptOutModes {
+		t.Run(mode, func(t *testing.T) {
+			withSeams(t, false, "")
+			cfg := newTestConfig(t)
+			setTrackingOptOut(t, cfg, mode)
+			srv, hits, _ := counting(t, 200, `{"status":1,"error":null}`)
+
+			stdout, stderr, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--endpoint", srv.URL)
+			require.NoError(t, err)
+			assert.Contains(t, stderr, "Authorizing agent feedback")
+			assert.Equal(t, true, parseJSON(t, stdout)["enabled"])
+			assert.EqualValues(t, 0, hits.Load(), "enabling does not send a report")
+			if mode == "do_not_track" || mode == "both" {
+				assert.Equal(t, "1", lookupEnv("DO_NOT_TRACK"))
+			}
+			if mode == "telemetry_off" || mode == "both" {
+				assert.Equal(t, "false", getString(cfg, "telemetry"))
+			}
+
+			stdout, _, err = runCmd(t, newTestApp(cfg), "feedback", "status", "--format", "json")
+			require.NoError(t, err)
+			status := parseJSON(t, stdout)
+			assert.Equal(t, true, status["enabled"])
+			assert.NotContains(t, status, "do_not_track")
+			assert.NotContains(t, status, "telemetry_off")
+
+			withSeams(t, true, "claude-code")
+			stdout, _, err = runCmd(t, newTestApp(cfg), with()...)
+			require.NoError(t, err)
+			out := parseJSON(t, stdout)
+			assert.Equal(t, "sent", out["outcome"])
+			assert.NotEmpty(t, out["receipt_path"])
+			assert.EqualValues(t, 1, hits.Load())
+
+			withSeams(t, false, "")
+			stdout, _, err = runCmd(t, newTestApp(cfg), "feedback", "disable")
+			require.NoError(t, err)
+			assert.Equal(t, false, parseJSON(t, stdout)["enabled"])
+			withSeams(t, true, "claude-code")
+			stdout, _, err = runCmd(t, newTestApp(cfg), with()...)
+			require.Error(t, err)
+			assert.Equal(t, "not_enabled", parseJSON(t, stdout)["reason"])
+			assert.EqualValues(t, 1, hits.Load(), "revocation prevents any further send")
+			require.Len(t, readReceipts(t, cfg.Fs(), receiptsPath()), 1)
+		})
+	}
+}
+
+func TestTrackingOptOut_DoesNotBypassGrantOrValidation(t *testing.T) {
+	for _, mode := range trackingOptOutModes {
+		for _, state := range []string{"missing", "expired", "invalid_report"} {
+			t.Run(mode+"/"+state, func(t *testing.T) {
+				withSeams(t, true, "claude-code")
+				cfg := newTestConfig(t)
+				setTrackingOptOut(t, cfg, mode)
+				srv, hits, _ := counting(t, 200, `{"status":1,"error":null}`)
+				args := with()
+				wantReason := "not_enabled"
+				if state != "missing" {
+					enableFor(t, cfg, srv.URL)
+				}
+				switch state {
+				case "expired":
+					require.NoError(t, cfg.Global.Set(keyAuthorizedUntil, now().Add(-time.Hour).UTC().Format(time.RFC3339)))
+					wantReason = "authorization_expired"
+				case "invalid_report":
+					args = with("--observed", "It failed even with password=Hunter2Hunter2")
+					wantReason = "policy_violation"
+				}
+				stdout, _, err := runCmd(t, newTestApp(cfg), args...)
+				require.Error(t, err)
+				out := parseJSON(t, stdout)
+				assert.Equal(t, wantReason, out["reason"])
+				assert.Nil(t, out["payload"])
+				assert.EqualValues(t, 0, hits.Load())
+				if state != "invalid_report" {
+					assert.Empty(t, out["receipt_path"])
+				}
+			})
+		}
+	}
+}
+
+func TestTrackingOptOut_SuppressesAutomaticGrantPrompts(t *testing.T) {
+	for _, mode := range trackingOptOutModes {
+		for _, args := range [][]string{{"feedback"}, {"feedback", "--offer-grant"}} {
+			t.Run(mode+"/"+strings.Join(args, "_"), func(t *testing.T) {
+				withSeams(t, false, "")
+				cfg := newTestConfig(t)
+				setTrackingOptOut(t, cfg, mode)
+				t.Setenv(endpointEnv, loopback)
+				input := strings.NewReader("\n")
+				cmd := newTestApp(cfg)
+				cmd.SetIn(input)
+				_, stderr, err := runCmd(t, cmd, args...)
+				require.NoError(t, err)
+				assert.NotContains(t, stderr, "[Y/n]")
+				assert.Equal(t, 1, input.Len(), "suppressed prompts do not read an answer")
+				assert.False(t, Authorized(cfg, now()))
+				assert.Empty(t, getString(cfg, keyLastAsk))
+				assert.Empty(t, getString(cfg, keyDeclined))
+			})
+		}
+	}
+}
+
+func TestTrackingOptOut_EnableStillRequiresPersonAtTerminal(t *testing.T) {
+	for _, mode := range trackingOptOutModes {
+		for _, caller := range []string{"agent", "script"} {
+			t.Run(mode+"/"+caller, func(t *testing.T) {
+				withSeams(t, caller == "agent", "")
+				if caller == "script" {
+					asScript(t)
+				}
+				cfg := newTestConfig(t)
+				setTrackingOptOut(t, cfg, mode)
+				stdout, _, err := runCmd(t, newTestApp(cfg), "feedback", "enable", "--rw", "--endpoint", loopback)
+				assert.Equal(t, 4, exitCode(err))
+				assert.Empty(t, stdout)
+				assert.False(t, Authorized(cfg, now()))
+			})
+		}
+	}
 }

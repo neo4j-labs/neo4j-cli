@@ -114,9 +114,9 @@ func commandSlug(cmd *cobra.Command, args []string) string {
 	return strings.ReplaceAll(path, " ", "-")
 }
 
-// feedbackSubmitSlug is the commandSlug of `feedback submit`, whose output
+// feedbackSubmitSlug is the commandSlug of `agent-feedback`, whose output
 // carries the report text and so is neither teed nor rendered as JSON.
-const feedbackSubmitSlug = "feedback-submit"
+const feedbackSubmitSlug = "agent-feedback"
 
 // teeContent builds the bytes persisted by tee.Save from the captured
 // stdout+stderr stream plus the failing error. The root command sets
@@ -209,12 +209,9 @@ func run(ctx context.Context, cfg *clicfg.Config, args []string, stdio IO) int {
 	clievents.Emit(cfg.Events, []string{"startup"}, true)
 
 	cmd := NewCmd(cfg)
+	feedback.SetVisibility(cmd)
 	cmd.SetArgs(args)
 	cmd.SetIn(stdio.In)
-
-	// Runs last, after any error is rendered, so the one-time hint can never
-	// change the exit code or the error output.
-	defer feedback.MaybeRegisterHint(cfg, args, stdio.Err)
 
 	// Capture emitted output into a shared bounded buffer while passing it
 	// through to the real streams, so a failing command can be teed to disk.
@@ -233,6 +230,9 @@ func run(ctx context.Context, cfg *clicfg.Config, args []string, stdio IO) int {
 	cfg.Events.FlushTimeout(analytics.DefaultShutdownFlushTimeout) // Send out any remaining events
 
 	if err == nil {
+		if commandSlug(cmd, args) == "skill-install" && ctx.Err() == nil {
+			feedback.OfferGrant(cmd, cfg)
+		}
 		return 0
 	}
 
@@ -258,6 +258,9 @@ func run(ctx context.Context, cfg *clicfg.Config, args []string, stdio IO) int {
 		format = "default"
 	}
 	clierr.Render(ce, stdio.Out, stdio.Err, format)
+	if !feedback.IsInvocation(args) {
+		feedback.ErrorHint(cfg, stdio.Err)
+	}
 	return exitCodeFor(ce)
 }
 
@@ -270,8 +273,8 @@ func run(ctx context.Context, cfg *clicfg.Config, args []string, stdio IO) int {
 func handleFailure(cfg *clicfg.Config, cmd *cobra.Command, args []string, captured []byte, err error) *clierr.CLIError {
 	slug := commandSlug(cmd, args)
 	var path string
-	// `feedback submit` prints the report back in its outcome; never save it.
-	if slug != feedbackSubmitSlug {
+	// `agent-feedback` prints the report back in its outcome; never save it.
+	if !feedback.IsInvocation(args) {
 		path, _ = tee.Save(cfg, slug, teeContent(captured, err))
 	}
 

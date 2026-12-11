@@ -78,7 +78,7 @@ func TestValidate_BaseInputPasses(t *testing.T) {
 
 func TestValidate_ProhibitedCorpus(t *testing.T) {
 	cases := loadCorpus(t, "prohibited_corpus.jsonl")
-	require.Len(t, cases, 38)
+	require.Len(t, cases, 55)
 	for _, c := range cases {
 		t.Run(c.ID, func(t *testing.T) {
 			_, vs, _ := Validate(inputFor(c), testRoot())
@@ -91,9 +91,24 @@ func TestValidate_ProhibitedCorpus(t *testing.T) {
 	}
 }
 
+// Every content detector needs at least one designated rejecting case. The
+// corpus test above checks that the designated detector actually fires.
+func TestProhibitedCorpus_CoversEveryContentDetector(t *testing.T) {
+	covered := map[string]bool{}
+	for _, c := range loadCorpus(t, "prohibited_corpus.jsonl") {
+		covered[c.Detector] = true
+	}
+	for _, d := range []string{
+		detEmail, detURL, detHostPort, detIPAddress, detFilePath, detDataFilename,
+		detSecret, detIdentifier, detCypher, detParameter, detPastedOutput, detControlChars,
+	} {
+		assert.True(t, covered[d], "no prohibited corpus case exercises detector %q", d)
+	}
+}
+
 func TestValidate_AllowedCorpus(t *testing.T) {
 	cases := loadCorpus(t, "allowed_corpus.jsonl")
-	require.Len(t, cases, 29)
+	require.Len(t, cases, 35)
 	for _, c := range cases {
 		t.Run(c.ID, func(t *testing.T) {
 			_, vs, _ := Validate(inputFor(c), testRoot())
@@ -145,6 +160,11 @@ func TestValidate_RequestID(t *testing.T) {
 	assert.Empty(t, vs)
 	assert.Equal(t, in.RequestID, p.RequestID)
 
+	in.RequestID = "AAAAAAAA-1111-4111-8111-111111111111"
+	p, vs, _ = Validate(in, testRoot())
+	assert.Empty(t, vs)
+	assert.Equal(t, strings.ToLower(in.RequestID), p.RequestID)
+
 	// "zq" can never appear in a generated id (hex digits only), so this cannot
 	// match by chance.
 	in.RequestID = "zq value with <text>"
@@ -174,6 +194,12 @@ func TestValidate_OptionalFields(t *testing.T) {
 		{"model not in family", func(in *Input) { in.AgentModel = "MyCustomBot" }, "", "", "", "", []string{"agent.model"}},
 		{"model with spaces", func(in *Input) { in.AgentModel = "claude zephyrine" }, "", "", "", "", []string{"agent.model"}},
 		{"model too long", func(in *Input) { in.AgentModel = "claude-" + strings.Repeat("x", 40) }, "", "", "", "", []string{"agent.model"}},
+		{"harness with spaces", func(in *Input) { in.Harness = "my harness" }, "", "", "", "", []string{"agent.harness"}},
+		{"harness uppercase", func(in *Input) { in.Harness = "Claude-Code" }, "", "", "", "", []string{"agent.harness"}},
+		{"harness too long", func(in *Input) { in.Harness = strings.Repeat("x", 41) }, "", "", "", "", []string{"agent.harness"}},
+		{"invalid harness with valid model", func(in *Input) {
+			in.Harness, in.AgentModel = "/Users/me/secret-project", "o3-mini"
+		}, "", "", "o3-mini", "", []string{"agent.harness"}},
 		{"o-series model", func(in *Input) { in.AgentModel = "o3-mini" }, "", "", "o3-mini", "", nil},
 		{"harness only", func(in *Input) { in.Harness = "codex" }, "", "", "", "codex", nil},
 	} {
