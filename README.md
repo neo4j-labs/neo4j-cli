@@ -142,7 +142,11 @@ Two environment variables override their config keys for a single invocation and
 NEO4J_CLI_HISTORY_ENABLED=false NEO4J_CLI_TEE_ENABLED=false neo4j-cli query "MATCH (n) RETURN count(n)"
 ```
 
-The two are independent: setting one does not affect the other. A set variable wins over the config file in both directions (`true` re-enables a feature the config has switched off), and `config get` / `config list` show the effective value while it is set. Use `false` or `0` to disable and `true` or `1` to enable; an empty value is treated as unset, and **any other value (for example `yes`, `on` or `off`) is read as `false`**, the same way `NEO4J_CLI_ACCEPT_ENV_VARS` is parsed. These variables are not gated by `accept-env-vars`. Versions of `neo4j-cli` that predate them ignore them silently.
+The two are independent: setting one does not affect the other. A set variable wins over the config file in both directions (`true` re-enables a feature the config has switched off), and `config get` / `config list` show the effective value while it is set.
+
+Values are parsed like Go's `strconv.ParseBool`: `1`, `t` or `true` enable and `0`, `f` or `false` disable (the case variants `T`, `TRUE`, `True`, `F`, `FALSE`, `False` are accepted too). An empty value is treated as unset. **Any other value (for example `yes`, `on`, `off` or a typo) is rejected**: the command fails with a usage error (exit code 2) that names the variable, before anything is read or written, so a misspelled value can never silently switch a feature off. Note that `NEO4J_CLI_ACCEPT_ENV_VARS` is more lenient: there an unrecognised value simply reads as `false`.
+
+These variables are not gated by `accept-env-vars`. Versions of `neo4j-cli` that predate them ignore them silently.
 
 ## Aura
 

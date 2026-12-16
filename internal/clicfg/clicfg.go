@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/neo4j/cli/internal/analytics"
 	"github.com/neo4j/cli/internal/clicfg/credentials"
@@ -81,6 +82,12 @@ func NewConfig(fs afero.Fs, version string) *Config {
 // returned as an error naming the file, rather than panicking, so a corrupt
 // config.json is reported cleanly.
 func Load(fs afero.Fs, version string) (*Config, error) {
+	// Checked before anything touches the filesystem, so an invocation with a
+	// bad switch value fails without leaving a trace.
+	if err := validatePerInvocationEnvironmentVariables(os.Getenv); err != nil {
+		return nil, err
+	}
+
 	configPath := filepath.Join(ConfigPrefix, "neo4j", "cli")
 	fullConfigPath := filepath.Join(configPath, "config.json")
 
@@ -179,16 +186,41 @@ func bindEnvironmentVariables(Viper *viper.Viper) {
 	}
 }
 
+// perInvocationSwitches are the boolean config keys a caller can override for
+// one invocation through an env var, without touching config.json.
+var perInvocationSwitches = []struct{ key, env string }{
+	{key: "history-enabled", env: "NEO4J_CLI_HISTORY_ENABLED"},
+	{key: "tee-enabled", env: "NEO4J_CLI_TEE_ENABLED"},
+}
+
 // bindPerInvocationEnvironmentVariables binds the env vars that let a caller
-// switch command history and tee-on-failure on or off for one invocation
-// without touching config.json. The value overrides the config file and is read
-// like every other boolean key (GetBool): "false"/"0" disable, "true"/"1"
-// enable, any other non-empty value reads as false, and an empty value counts
-// as unset. Keys are bound one by one on purpose — no AutomaticEnv, which would
-// expose every config key to the environment.
+// switch command history and tee-on-failure on or off for one invocation. A set
+// value overrides the config file; an empty one counts as unset. Keys are bound
+// one by one on purpose — no AutomaticEnv, which would expose every config key
+// to the environment.
 func bindPerInvocationEnvironmentVariables(Viper *viper.Viper) {
-	Viper.BindEnv("history-enabled", "NEO4J_CLI_HISTORY_ENABLED") //nolint:errcheck // BindEnv only errors on zero key args, which cannot happen here
-	Viper.BindEnv("tee-enabled", "NEO4J_CLI_TEE_ENABLED")         //nolint:errcheck // BindEnv only errors on zero key args, which cannot happen here
+	for _, s := range perInvocationSwitches {
+		Viper.BindEnv(s.key, s.env) //nolint:errcheck // BindEnv only errors on zero key args, which cannot happen here
+	}
+}
+
+// validatePerInvocationEnvironmentVariables rejects a per-invocation switch
+// whose value is not a boolean literal. The keys are read with GetBool, which
+// turns anything it cannot parse into false; unchecked, a typo such as "yes"
+// would silently switch the feature off. The accepted set is exactly
+// strconv.ParseBool's — what GetBool itself parses — so the check and the read
+// cannot disagree. An empty value is not an error: viper treats it as unset.
+func validatePerInvocationEnvironmentVariables(getenv func(string) string) error {
+	for _, s := range perInvocationSwitches {
+		value := getenv(s.env)
+		if value == "" {
+			continue
+		}
+		if _, err := strconv.ParseBool(value); err != nil {
+			return clierr.NewUsageError("invalid value for %s: %q (use true, false, 1 or 0)", s.env, value)
+		}
+	}
+	return nil
 }
 
 func setDefaultValues(Viper *viper.Viper) {

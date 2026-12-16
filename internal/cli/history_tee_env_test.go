@@ -198,3 +198,59 @@ func TestHistoryAndTeeEnv_DoNotWriteConfigFile(t *testing.T) {
 	assert.NotContains(t, got, "history-enabled")
 	assert.NotContains(t, got, "tee-enabled")
 }
+
+// TestHistoryAndTeeEnv_InvalidValueFailsTheCommand drives the same entry point
+// as the binary (config load included) over an empty in-memory filesystem: a
+// switch value that is not a boolean literal must fail as a usage error naming
+// the variable, and leave nothing behind — no config, no history, no tee.
+func TestHistoryAndTeeEnv_InvalidValueFailsTheCommand(t *testing.T) {
+	tests := []struct {
+		name string
+		env  string
+		args []string
+	}{
+		{name: "history variable on a read", env: envHistoryEnabled, args: []string{"config", "get", "format", "--format", "json"}},
+		{name: "tee variable on a read", env: envTeeEnabled, args: []string{"aura", "instance", "list", "--format", "json"}},
+		{name: "even --version is refused", env: envHistoryEnabled, args: []string{"--version", "--format", "json"}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gokeyring.MockInit()
+			t.Setenv(tc.env, "yes")
+			fs := afero.NewMemMapFs()
+			var stdout, stderr bytes.Buffer
+
+			code := loadAndRun(context.Background(), fs, tc.args, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr})
+
+			assert.Equal(t, 2, code, "an invalid value is a usage error")
+			envelope := errorEnvelope(t, envRunResult{stdout: stdout.String()})
+			assert.Equal(t, "usage_error", envelope["code"])
+			assert.Contains(t, envelope["message"], tc.env)
+			assert.Contains(t, envelope["message"], `"yes"`)
+			assert.Contains(t, stderr.String(), tc.env, "the plain-text summary names the variable too")
+			assert.NotContains(t, stdout.String(), "neo4j-cli version", "the command itself must not run")
+
+			// Everything the CLI writes (config.json, history.jsonl, tee/) lives
+			// under this one directory.
+			exists, err := afero.DirExists(fs, filepath.Join(clicfg.ConfigPrefix, "neo4j", "cli"))
+			require.NoError(t, err)
+			assert.False(t, exists, "a rejected invocation must not create the config directory")
+		})
+	}
+}
+
+// TestLoadAndRun_ValidSwitchRunsTheCommand is the counterpart: with a valid
+// value the same entry point loads the config and runs the command.
+func TestLoadAndRun_ValidSwitchRunsTheCommand(t *testing.T) {
+	gokeyring.MockInit()
+	t.Setenv("DO_NOT_TRACK", "1") // first-run config has telemetry on; keep the test offline
+	t.Setenv(envHistoryEnabled, "false")
+	t.Setenv(envTeeEnabled, "false")
+	var stdout, stderr bytes.Buffer
+
+	code := loadAndRun(context.Background(), afero.NewMemMapFs(), []string{"--version"}, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr})
+
+	assert.Equal(t, 0, code)
+	assert.Contains(t, stdout.String(), "neo4j-cli version")
+}

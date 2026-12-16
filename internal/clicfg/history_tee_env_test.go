@@ -4,6 +4,8 @@
 package clicfg_test
 
 import (
+	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neo4j/cli/internal/clicfg"
+	"github.com/neo4j/cli/internal/clierr"
 	"github.com/neo4j/cli/internal/testutil/testfs"
 )
 
@@ -31,9 +34,9 @@ var perInvocationSwitches = []struct {
 }
 
 // TestHistoryAndTeeEnvOverride pins how each env var resolves against the
-// config file. Value handling deliberately mirrors NEO4J_CLI_ACCEPT_ENV_VARS:
-// the value is read with GetBool, so an unparseable value reads as false and an
-// empty value counts as unset.
+// config file: every strconv.ParseBool literal is accepted, a set value wins
+// over the file in both directions, and an empty value counts as unset. Values
+// outside that set are rejected (TestHistoryAndTeeEnvRejectsInvalidValues).
 func TestHistoryAndTeeEnvOverride(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -48,14 +51,20 @@ func TestHistoryAndTeeEnvOverride(t *testing.T) {
 		{name: "false disables", envValue: "false", want: false, wantShown: false},
 		{name: "0 disables", envValue: "0", want: false, wantShown: false},
 		{name: "FALSE disables", envValue: "FALSE", want: false, wantShown: false},
+		{name: "False disables", envValue: "False", want: false, wantShown: false},
+		{name: "f disables", envValue: "f", want: false, wantShown: false},
+		{name: "F disables", envValue: "F", want: false, wantShown: false},
 		{name: "true keeps it on", envValue: "true", want: true, wantShown: true},
 		{name: "1 keeps it on", envValue: "1", want: true, wantShown: true},
+		{name: "TRUE keeps it on", envValue: "TRUE", want: true, wantShown: true},
+		{name: "True keeps it on", envValue: "True", want: true, wantShown: true},
+		{name: "t keeps it on", envValue: "t", want: true, wantShown: true},
+		{name: "T keeps it on", envValue: "T", want: true, wantShown: true},
+		{name: "t overrides a false config value", fileValue: "false", envValue: "t", want: true, wantShown: true},
 		{name: "false overrides a true config value", fileValue: "true", envValue: "false", want: false, wantShown: false},
 		{name: "true overrides a false config value", fileValue: "false", envValue: "true", want: true, wantShown: true},
 		{name: "empty counts as unset (default)", envValue: "", want: true, wantShown: true},
 		{name: "empty counts as unset (config value)", fileValue: "false", envValue: "", want: false, wantShown: false},
-		{name: "unparseable value reads as false", envValue: "nope", want: false, wantShown: false},
-		{name: "yes is not a boolean literal and reads as false", envValue: "yes", want: false, wantShown: false},
 	}
 
 	for _, sw := range perInvocationSwitches {
@@ -79,6 +88,67 @@ func TestHistoryAndTeeEnvOverride(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestHistoryAndTeeEnvRejectsInvalidValues verifies a value that is not a
+// boolean literal fails the load with a usage error naming the variable, rather
+// than being read as false and silently switching the feature off — and that it
+// does so before anything is written.
+func TestHistoryAndTeeEnvRejectsInvalidValues(t *testing.T) {
+	invalid := []string{"yes", "no", "on", "off", "nope", "enabled", "2", "tRuE", " false", "false ", "true,false"}
+
+	for _, sw := range perInvocationSwitches {
+		for _, value := range invalid {
+			t.Run(sw.key+"/"+value, func(t *testing.T) {
+				t.Setenv(sw.env, value)
+				fs := afero.NewMemMapFs()
+
+				cfg, err := clicfg.Load(fs, "test")
+
+				require.Error(t, err)
+				assert.Nil(t, cfg)
+				var ce *clierr.CLIError
+				require.True(t, errors.As(err, &ce), "want a typed error, got %T", err)
+				assert.Equal(t, 2, ce.Code, "an invalid value is a usage error")
+				assert.Contains(t, ce.Message, sw.env, "the message names the variable")
+				assert.Contains(t, ce.Message, strconv.Quote(value), "the message quotes the rejected value")
+
+				exists, err := afero.Exists(fs, configFilePath())
+				require.NoError(t, err)
+				assert.False(t, exists, "a rejected invocation must not create config.json")
+			})
+		}
+	}
+
+	t.Run("an existing config file is left unchanged", func(t *testing.T) {
+		fs := mustTestFs(t, `{"history-enabled":true}`)
+		before := settledConfig(t, fs)
+		t.Setenv(envHistoryEnabled, "yes")
+
+		_, err := clicfg.Load(fs, "test")
+		require.Error(t, err)
+
+		got, err := testfs.GetTestConfig(fs)
+		require.NoError(t, err)
+		assert.Equal(t, before, got)
+	})
+
+	t.Run("a valid value on one variable does not excuse the other", func(t *testing.T) {
+		t.Setenv(envHistoryEnabled, "false")
+		t.Setenv(envTeeEnabled, "off")
+
+		_, err := clicfg.Load(mustTestFs(t, `{}`), "test")
+
+		var ce *clierr.CLIError
+		require.True(t, errors.As(err, &ce), "want a typed error, got %T", err)
+		assert.Contains(t, ce.Message, envTeeEnabled)
+		assert.NotContains(t, ce.Message, envHistoryEnabled)
+	})
+
+	t.Run("NewConfig panics where Load returns the error", func(t *testing.T) {
+		t.Setenv(envTeeEnabled, "off")
+		assert.Panics(t, func() { clicfg.NewConfig(mustTestFs(t, `{}`), "test") })
+	})
 }
 
 // TestHistoryAndTeeEnvAreIndependent verifies each variable touches only its
