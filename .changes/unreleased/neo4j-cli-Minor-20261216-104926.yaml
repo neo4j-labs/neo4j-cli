@@ -1,4 +1,0 @@
-project: neo4j-cli
-kind: Minor
-body: 'Two new environment variables switch local logging on or off for a single invocation without changing config.json: `NEO4J_CLI_HISTORY_ENABLED=false` skips the command-history entry, and `NEO4J_CLI_TEE_ENABLED=false` stops a failing command from saving its output (no `tee_path`, no "Full output saved" line). Each overrides its `history-enabled` / `tee-enabled` config key and is never written to the config file. Accepted values are `true`/`false`/`1`/`0` (and the other Go boolean literals); any other non-empty value fails the command with a usage error (exit code 2) naming the variable'
-time: 2026-12-16T10:49:26.000000Z
