@@ -129,6 +129,25 @@ This is a **breaking change**: the DBMS and embed env vars were previously read 
 
 If a credential env var is present while `accept-env-vars` has never been set, the CLI prints a one-time stderr hint pointing you here. The hint is triggered only by the *sentinel* env var of each type — `NEO4J_URI` (DBMS), `NEO4J_AURA_CLIENT_ID` (Aura), or `NEO4J_EMBED_PROVIDER` (Embed). Setting only a non-sentinel var on its own (for example `NEO4J_PASSWORD` without `NEO4J_URI`) does not trigger the hint; this is intended, not a bug, since a lone secondary var is ambiguous without its sentinel.
 
+### Switching off history and tee for one invocation
+
+Two environment variables override their config keys for a single invocation and are never written to `config.json`. They are meant for callers that run `neo4j-cli` as a child process and must not leave a record of the call or change the user's configuration:
+
+| Env var | Overrides | Effect when `false` |
+| ------- | --------- | ------------------- |
+| `NEO4J_CLI_HISTORY_ENABLED` | `history-enabled` | The command is not appended to `history.jsonl` (the file is neither created nor modified). See [Command history](#command-history). |
+| `NEO4J_CLI_TEE_ENABLED` | `tee-enabled` | A failing command saves nothing under `tee/`; the error has no `tee_path` and no `Full output saved` line. See [Tee on failure](#tee-on-failure). |
+
+```bash
+NEO4J_CLI_HISTORY_ENABLED=false NEO4J_CLI_TEE_ENABLED=false neo4j-cli query "MATCH (n) RETURN count(n)"
+```
+
+The two are independent: setting one does not affect the other. A set variable wins over the config file in both directions (`true` re-enables a feature the config has switched off), and `config get` / `config list` show the effective value while it is set.
+
+Values are parsed like Go's `strconv.ParseBool`: `1`, `t` or `true` enable and `0`, `f` or `false` disable (the case variants `T`, `TRUE`, `True`, `F`, `FALSE`, `False` are accepted too). An empty value is treated as unset. **Any other value (for example `yes`, `on`, `off` or a typo) is rejected**: the command fails with a usage error (exit code 2) that names the variable, before anything is read or written, so a misspelled value can never silently switch a feature off. Note that `NEO4J_CLI_ACCEPT_ENV_VARS` is more lenient: there an unrecognised value simply reads as `false`.
+
+These variables are not gated by `accept-env-vars`. Versions of `neo4j-cli` that predate them ignore them silently.
+
 ## Aura
 
 Manage Neo4j Aura instances from the terminal. Requires an `aura-client` credential — create one in your Aura [Account Settings](https://console.neo4j.io/#account) and add it via [Credentials](#credentials) above.
@@ -539,7 +558,7 @@ neo4j-cli history clear --force
 
 ### Privacy
 
-History recording is **on by default**. Known secret flags are redacted to `***` — `--password`/`-p`, `--client-secret`, `--api-key`, `--instance-password`, the `user:pass@` userinfo in `--uri`, and `--param` values under a secret-looking key (e.g. `token`, `secret`). Disable recording with `neo4j-cli config set history-enabled false --rw`, and cap retained entries with `neo4j-cli config set history-limit <n> --rw` (default `1000`; `0` disables recording).
+History recording is **on by default**. Known secret flags are redacted to `***` — `--password`/`-p`, `--client-secret`, `--api-key`, `--instance-password`, the `user:pass@` userinfo in `--uri`, and `--param` values under a secret-looking key (e.g. `token`, `secret`). Disable recording with `neo4j-cli config set history-enabled false --rw`, and cap retained entries with `neo4j-cli config set history-limit <n> --rw` (default `1000`; `0` disables recording). To skip recording for a single invocation without changing the config, set `NEO4J_CLI_HISTORY_ENABLED=false` in that command's environment (see [Environment variables](#environment-variables)).
 
 **However, the `neo4j-cli query` positional Cypher body and `--param` values are stored largely UNREDACTED** (a deliberate decision to keep history useful). They can contain inline secrets — e.g. `CREATE USER ... SET PASSWORD '...'`, connection strings, or PII — and a secret under an innocuous param key (or embedded directly in Cypher text) is **not** redacted.
 
@@ -549,7 +568,7 @@ Because the history is designed to be read by agents and may be sent to an LLM f
 
 When a command fails, `neo4j-cli` saves the command's full emitted output (stdout + stderr, combined and redacted of secrets) to a `<timestamp>_<command>.log` file in the `tee/` subdirectory of the config dir (mode `0600`). The path is surfaced as `tee_path` in the JSON/toon error envelope and as a `Full output saved: <path>` line on stderr, so the captured output can be read after the fact without re-running the command. Output is captured into a bounded ~5 MiB buffer (head kept, footer appended on overflow) and is only persisted on failure — never on success or user cancellation.
 
-Tee is **on by default**. Disable it with `neo4j-cli config set tee-enabled false --rw`, and cap retained files per command type with `neo4j-cli config set tee-limit <n> --rw` (default `20`; `0` disables tee). Writing is best-effort: a tee error never changes the command's exit code and simply omits `tee_path`.
+Tee is **on by default**. Disable it with `neo4j-cli config set tee-enabled false --rw`, and cap retained files per command type with `neo4j-cli config set tee-limit <n> --rw` (default `20`; `0` disables tee). To switch it off for a single invocation without changing the config, set `NEO4J_CLI_TEE_ENABLED=false` in that command's environment (see [Environment variables](#environment-variables)). Writing is best-effort: a tee error never changes the command's exit code and simply omits `tee_path`.
 
 ## Write operations
 

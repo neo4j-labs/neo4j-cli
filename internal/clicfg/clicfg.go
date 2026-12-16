@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/neo4j/cli/internal/analytics"
 	"github.com/neo4j/cli/internal/clicfg/credentials"
@@ -81,6 +82,12 @@ func NewConfig(fs afero.Fs, version string) *Config {
 // returned as an error naming the file, rather than panicking, so a corrupt
 // config.json is reported cleanly.
 func Load(fs afero.Fs, version string) (*Config, error) {
+	// Checked before anything touches the filesystem, so an invocation with a
+	// bad switch value fails without leaving a trace.
+	if err := validatePerInvocationEnvironmentVariables(os.Getenv); err != nil {
+		return nil, err
+	}
+
 	configPath := filepath.Join(ConfigPrefix, "neo4j", "cli")
 	fullConfigPath := filepath.Join(configPath, "config.json")
 
@@ -103,6 +110,11 @@ func Load(fs afero.Fs, version string) (*Config, error) {
 			return nil, clierr.NewFatalError("cannot create the config file %s: %w", fullConfigPath, err)
 		}
 	}
+
+	// Bound only now, after the first-run write above: SafeWriteConfig persists
+	// every value viper can resolve, env-bound ones included, and these
+	// switches must never reach config.json.
+	bindPerInvocationEnvironmentVariables(Viper)
 
 	if err := Viper.ReadInConfig(); err != nil {
 		return nil, clierr.NewFatalError("cannot read the config file %s: %w. Fix or remove the file to continue", fullConfigPath, err)
@@ -172,6 +184,43 @@ func bindEnvironmentVariables(Viper *viper.Viper) {
 	for name := range Registry {
 		Viper.BindEnv(name, FlagNameToEnv(name)) //nolint:errcheck // BindEnv only errors on zero key args, which cannot happen here
 	}
+}
+
+// perInvocationSwitches are the boolean config keys a caller can override for
+// one invocation through an env var, without touching config.json.
+var perInvocationSwitches = []struct{ key, env string }{
+	{key: "history-enabled", env: "NEO4J_CLI_HISTORY_ENABLED"},
+	{key: "tee-enabled", env: "NEO4J_CLI_TEE_ENABLED"},
+}
+
+// bindPerInvocationEnvironmentVariables binds the env vars that let a caller
+// switch command history and tee-on-failure on or off for one invocation. A set
+// value overrides the config file; an empty one counts as unset. Keys are bound
+// one by one on purpose — no AutomaticEnv, which would expose every config key
+// to the environment.
+func bindPerInvocationEnvironmentVariables(Viper *viper.Viper) {
+	for _, s := range perInvocationSwitches {
+		Viper.BindEnv(s.key, s.env) //nolint:errcheck // BindEnv only errors on zero key args, which cannot happen here
+	}
+}
+
+// validatePerInvocationEnvironmentVariables rejects a per-invocation switch
+// whose value is not a boolean literal. The keys are read with GetBool, which
+// turns anything it cannot parse into false; unchecked, a typo such as "yes"
+// would silently switch the feature off. The accepted set is exactly
+// strconv.ParseBool's — what GetBool itself parses — so the check and the read
+// cannot disagree. An empty value is not an error: viper treats it as unset.
+func validatePerInvocationEnvironmentVariables(getenv func(string) string) error {
+	for _, s := range perInvocationSwitches {
+		value := getenv(s.env)
+		if value == "" {
+			continue
+		}
+		if _, err := strconv.ParseBool(value); err != nil {
+			return clierr.NewUsageError("invalid value for %s: %q (use true, false, 1 or 0)", s.env, value)
+		}
+	}
+	return nil
 }
 
 func setDefaultValues(Viper *viper.Viper) {

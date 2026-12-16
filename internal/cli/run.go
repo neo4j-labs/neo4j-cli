@@ -159,19 +159,25 @@ func Run(args []string, stdio IO) int {
 	defer stop()
 
 	return guarded(stdio, args, func() int {
-		cfg, err := clicfg.Load(afero.NewOsFs(), Version)
-		if err != nil {
-			// A config file that cannot be read or created is reported like any
-			// other failure (naming the file), not as a crash.
-			var ce *clierr.CLIError
-			if !errors.As(err, &ce) {
-				ce = clierr.NewFatalError("%s", err.Error())
-			}
-			clierr.Render(ce, stdio.Out, stdio.Err, resolveFormatForRender(args, ""))
-			return exitCodeFor(ce)
-		}
-		return run(ctx, cfg, args, stdio)
+		return loadAndRun(ctx, afero.NewOsFs(), args, stdio)
 	})
+}
+
+// loadAndRun is Run with the filesystem injected, so tests can drive config
+// loading and its failure path over an in-memory filesystem.
+func loadAndRun(ctx context.Context, fs afero.Fs, args []string, stdio IO) int {
+	cfg, err := clicfg.Load(fs, Version)
+	if err != nil {
+		// A config that cannot be loaded (unreadable file, invalid switch in
+		// the environment) is reported like any other failure, not as a crash.
+		var ce *clierr.CLIError
+		if !errors.As(err, &ce) {
+			ce = clierr.NewFatalError("%s", err.Error())
+		}
+		clierr.Render(ce, stdio.Out, stdio.Err, resolveFormatForRender(args, ""))
+		return exitCodeFor(ce)
+	}
+	return run(ctx, cfg, args, stdio)
 }
 
 // guarded runs fn and converts a panic escaping it into an exit code.

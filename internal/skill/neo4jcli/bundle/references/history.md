@@ -2,7 +2,7 @@
 
 View and manage the local command history log
 
-View and manage the local, best-effort log of neo4j-cli commands you have run. Each command is recorded as one redacted JSON line in a history file alongside config.json. Recording is controlled by the `history-enabled` and `history-limit` config keys.
+View and manage the local, best-effort log of neo4j-cli commands you have run. Each command is recorded as one redacted JSON line in a history file alongside config.json. Recording is controlled by the `history-enabled` and `history-limit` config keys. To skip recording for a single invocation without changing the config, set the environment variable NEO4J_CLI_HISTORY_ENABLED=false (NEO4J_CLI_TEE_ENABLED=false does the same for the output saved when a command fails).
 
 Usage: `neo4j-cli history`
 

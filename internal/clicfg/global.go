@@ -181,7 +181,9 @@ func (config *GlobalConfig) Format() string {
 	return config.viper.GetString("format")
 }
 
-// HistoryEnabled reports whether command-history logging is enabled. Defaults to true.
+// HistoryEnabled reports whether command-history logging is enabled. Defaults
+// to true; the NEO4J_CLI_HISTORY_ENABLED env var overrides the config key for
+// one invocation.
 func (config *GlobalConfig) HistoryEnabled() bool {
 	return config.viper.GetBool("history-enabled")
 }
@@ -192,7 +194,9 @@ func (config *GlobalConfig) HistoryLimit() int {
 	return config.viper.GetInt("history-limit")
 }
 
-// TeeEnabled reports whether tee-on-failure output capture is enabled. Defaults to true.
+// TeeEnabled reports whether tee-on-failure output capture is enabled. Defaults
+// to true; the NEO4J_CLI_TEE_ENABLED env var overrides the config key for one
+// invocation.
 func (config *GlobalConfig) TeeEnabled() bool {
 	return config.viper.GetBool("tee-enabled")
 }

@@ -76,7 +76,11 @@ jobs:
 
             - name: Install gnome-keyring
               if: matrix.os == 'ubuntu-latest'
-              run: sudo apt-get install -y gnome-keyring libsecret-tools
+              # Refresh the package index first: the runner image's copy goes
+              # stale, and apt then 404s on versions the archive has superseded.
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y gnome-keyring libsecret-tools
 
             - name: Keyring smoke (with daemon)
               if: matrix.os == 'ubuntu-latest'
