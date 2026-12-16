@@ -104,6 +104,11 @@ func Load(fs afero.Fs, version string) (*Config, error) {
 		}
 	}
 
+	// Bound only now, after the first-run write above: SafeWriteConfig persists
+	// every value viper can resolve, env-bound ones included, and these
+	// switches must never reach config.json.
+	bindPerInvocationEnvironmentVariables(Viper)
+
 	if err := Viper.ReadInConfig(); err != nil {
 		return nil, clierr.NewFatalError("cannot read the config file %s: %w. Fix or remove the file to continue", fullConfigPath, err)
 	}
@@ -172,6 +177,18 @@ func bindEnvironmentVariables(Viper *viper.Viper) {
 	for name := range Registry {
 		Viper.BindEnv(name, FlagNameToEnv(name)) //nolint:errcheck // BindEnv only errors on zero key args, which cannot happen here
 	}
+}
+
+// bindPerInvocationEnvironmentVariables binds the env vars that let a caller
+// switch command history and tee-on-failure on or off for one invocation
+// without touching config.json. The value overrides the config file and is read
+// like every other boolean key (GetBool): "false"/"0" disable, "true"/"1"
+// enable, any other non-empty value reads as false, and an empty value counts
+// as unset. Keys are bound one by one on purpose — no AutomaticEnv, which would
+// expose every config key to the environment.
+func bindPerInvocationEnvironmentVariables(Viper *viper.Viper) {
+	Viper.BindEnv("history-enabled", "NEO4J_CLI_HISTORY_ENABLED") //nolint:errcheck // BindEnv only errors on zero key args, which cannot happen here
+	Viper.BindEnv("tee-enabled", "NEO4J_CLI_TEE_ENABLED")         //nolint:errcheck // BindEnv only errors on zero key args, which cannot happen here
 }
 
 func setDefaultValues(Viper *viper.Viper) {
