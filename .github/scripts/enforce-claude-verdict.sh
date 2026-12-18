@@ -235,22 +235,22 @@ if [ -z "$verdict" ]; then
       # the whole-body grep is the defect this fixes).
       trimmed="${last_marker_line#"${last_marker_line%%[![:space:]]*}"}"
       # Fail indicators tested first
-      if printf '%s\n' "$trimmed" | grep -qF '⚠'; then
+      if grep -qF '⚠' <<< "$trimmed"; then
         verdict="fail"
         echo "Tier 3 (marker line): verdict='fail' (contains ⚠)"
-      elif printf '%s\n' "$trimmed" | grep -qiF 'flagged inline'; then
+      elif grep -qiF 'flagged inline' <<< "$trimmed"; then
         verdict="fail"
         echo "Tier 3 (marker line): verdict='fail' (contains 'flagged inline')"
-      elif printf '%s\n' "$trimmed" | grep -qiF 'no issues found'; then
+      elif grep -qiF 'no issues found' <<< "$trimmed"; then
         verdict="pass"
         echo "Tier 3 (marker line): verdict='pass' (contains 'no issues found')"
-      elif printf '%s\n' "$trimmed" | grep -qiF 'no security-relevant changes'; then
+      elif grep -qiF 'no security-relevant changes' <<< "$trimmed"; then
         verdict="pass"
         echo "Tier 3 (marker line): verdict='pass' (contains 'no security-relevant changes')"
-      elif printf '%s\n' "$trimmed" | grep -qiF 'no convention-relevant changes'; then
+      elif grep -qiF 'no convention-relevant changes' <<< "$trimmed"; then
         verdict="pass"
         echo "Tier 3 (marker line): verdict='pass' (contains 'no convention-relevant changes')"
-      elif printf '%s\n' "$trimmed" | grep -qF '✅'; then
+      elif grep -qF '✅' <<< "$trimmed"; then
         verdict="pass"
         echo "Tier 3 (marker line): verdict='pass' (contains ✅)"
       else

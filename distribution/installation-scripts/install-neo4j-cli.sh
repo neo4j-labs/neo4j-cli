@@ -211,7 +211,7 @@ esac
 #     nothing, so the first report still gets a human decision;
 #   - otherwise: do nothing.
 if [ "${NEO4J_CLI_SKIP_FEEDBACK_PROMPT:-}" != "1" ] && [ "${DO_NOT_TRACK:-}" != "1" ] \
-   && "$INSTALLED_PATH" feedback enable --help 2>/dev/null | grep -q -e '--accept'; then
+   && grep -q -e '--accept' < <("$INSTALLED_PATH" feedback enable --help 2>/dev/null); then
   feedback_rc=0
   # --rw: enable and register are writes, and without a terminal (or under an
   # agent) the CLI refuses writes that lack it.
@@ -247,11 +247,11 @@ if [ "${NEO4J_CLI_SKIP_FEEDBACK_PROMPT:-}" != "1" ] && [ "${DO_NOT_TRACK:-}" != 
     # Say what actually happened: `register` exits 0 even when no supported
     # agent was found, so look at the agents it reports.
     reg_out="$("$INSTALLED_PATH" feedback register --rw --format json 2>/dev/null || true)"
-    if printf '%s' "$reg_out" | grep -q -e '"claude-code"' -e '"codex"'; then
+    if grep -q -e '"claude-code"' -e '"codex"' <<< "$reg_out"; then
       # Registers the tool only. Nothing is sent until a person accepts the
       # question the tool asks the first time an agent reports a problem.
       info "Agent feedback is off. Registered the feedback tool for coding agents (it appears in your next Claude Code or Codex session): it sends nothing, and the first time an agent reports a problem with neo4j-cli you are asked to accept or decline. Remove it with: ${BOLD}${INSTALLED_PATH} feedback disable${RESET}"
-    elif printf '%s' "$reg_out" | grep -q 'registration failed'; then
+    elif grep -q 'registration failed' <<< "$reg_out"; then
       # An agent was found but registering failed (for example a sandbox that
       # cannot write the agent's config). Say so, and how to see the reason.
       info "Agent feedback is off. A coding agent was found, but registering the feedback tool failed. Run '${INSTALLED_PATH} feedback register' to see why."

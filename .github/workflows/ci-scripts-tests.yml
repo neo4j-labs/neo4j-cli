@@ -28,8 +28,27 @@ jobs:
             - name: Run bats tests
               run: bats .github/scripts/tests/
 
+            - name: Install and verify ShellCheck
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  version="v0.12.0"
+                  # Official release asset SHA256 from https://github.com/koalaman/shellcheck/releases/tag/v0.12.0
+                  expected_sha256="28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
+                  archive="${RUNNER_TEMP}/shellcheck-${version}.linux.x86_64.tar.xz"
+                  curl -fsSL -o "${archive}" \
+                    "https://github.com/koalaman/shellcheck/releases/download/${version}/shellcheck-${version}.linux.x86_64.tar.xz"
+                  sha256sum -c - <<< "${expected_sha256}  ${archive}"
+                  tar -xf "${archive}" -C "${RUNNER_TEMP}" "shellcheck-${version}/shellcheck"
+                  "${RUNNER_TEMP}/shellcheck-${version}/shellcheck" --version
+
             - name: Run shellcheck
-              uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
-              with:
-                  scandir: .github/scripts
-                  severity: warning
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  mapfile -d '' files < <(find .github/scripts -type f -name '*.sh' -print0)
+                  if [ "${#files[@]}" -eq 0 ]; then
+                    echo "::error::No shell scripts found under .github/scripts" >&2
+                    exit 1
+                  fi
+                  "${RUNNER_TEMP}/shellcheck-v0.12.0/shellcheck" -S warning --format=gcc "${files[@]}"
