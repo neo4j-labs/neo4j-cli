@@ -37,3 +37,4 @@ jobs:
               with:
                   scandir: distribution/installation-scripts
                   severity: warning
+                  version: v0.12.0

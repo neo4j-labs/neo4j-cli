@@ -33,3 +33,4 @@ jobs:
               with:
                   scandir: .github/scripts
                   severity: warning
+                  version: v0.12.0
