@@ -17,7 +17,7 @@ Flags:
 |------|------|---------|-------------|
 | `--atomic` | bool | false | Run all statements in a single transaction; roll back on any failure (default: each statement in its own transaction, fail-fast) |
 | `--continue-on-error` | bool | false | Keep running after a statement fails: report each failure and execute the rest, then exit non-zero (non-atomic only; mutually exclusive with --atomic) |
-| `-c, --credential` | string | - | Credential to use for the connection. Forms: 'desktop' (the single running Neo4j Desktop 2 DBMS), 'desktop-connection:<uuid>' (a saved Neo4j Desktop 2 connection; see 'neo4j-cli desktop list'), or '<name>' (a persisted dbms credential; see 'neo4j-cli credential dbms list'). Combine with --database to target a specific database |
+| `-c, --credential` | string | - | Credential to use for the connection. Forms: 'desktop' (the single running Neo4j Desktop 2 DBMS), 'desktop-connection:<uuid>' (a saved Neo4j Desktop 2 connection; see 'neo4j-cli desktop list'), 'relate:<name-or-path>' (a local embedded Relate graph store, no Bolt connection: a path is a store directory or .rl bundle, created when missing; a bare name resolves under the CLI's managed store directory, see 'neo4j-cli relate'; needs a build with the Relate engine; not combinable with --uri/--username/--password/--database), or '<name>' (a persisted dbms credential; see 'neo4j-cli credential dbms list'). Combine with --database to target a specific database |
 | `-d, --database` | string | - | Target database name; defaults to the connecting user's home database when unset - typically "neo4j", but can vary by deployment (e.g. the instance DBID on Aura Free). Also applies with --credential, overriding the credential-supplied database |
 | `--debug` | bool | false | Route Neo4j driver activity (connection, auth, routing, retries) to stderr at DEBUG level; stdout is unaffected [env: NEO4J_DEBUG (set to 1 to enable)] |
 | `--embed-base-url` | string | - | Embedding provider base URL |
@@ -30,6 +30,8 @@ Flags:
 | `--max-rows` | int | 100 | Maximum rows to print (0 = unlimited); when capped, prints a stderr warning and sets truncated=true in JSON |
 | `--param` | stringArray | [] | Query parameter as key=value (repeatable); JSON-typed when value parses as JSON, otherwise treated as a string. Use `key:embed=<text>` to embed text via the configured provider and bind the resulting vector to $key (see `query :embed`). |
 | `-p, --password` | string | - | Neo4j password; prompted on TTY if unset |
+| `--relate-namespace` | string | neo4j | Relate session namespace to use with --credential relate:<name-or-path>: neo4j (the user database), system, or system_ontologies |
+| `--relate-opt` | stringArray | [] | Relate engine open option as key=value (repeatable; the first '=' splits key from value, so values may contain ';' and '='). Keys: snapshot-format (parquet\|json\|markdown; a new store only), markdown-body-properties, checkpoint-interval-secs, durability-mode (full\|everysecond\|snapshot), logical-graph-size-limit, expression-memory-limit. Same names and values as the standalone `relate` CLI flags; overrides the matching RELATE_* environment variable. Only with --credential relate:<name-or-path> |
 | `--truncate-arrays-over` | int | 100 | Recursively truncate any array longer than N inside row values (0 = off); rendered as ["<truncated: K items>"] |
 | `--uri` | string | - | Neo4j Bolt URI. http://<host>[:p][/...] is auto-rewritten to neo4j://<host>:7687; https://<host>[:p][/...] is auto-rewritten to neo4j+s://<host>:7687. (default "neo4j://localhost:7687") |
 | `-u, --username` | string | - | Neo4j username (default "neo4j") |
@@ -66,6 +68,9 @@ neo4j-cli query "MATCH (n) RETURN count(n)" --credential local --format json
 
 # Write Cypher requires --rw (opt-in)
 neo4j-cli query "CREATE (n:Person {name: \"Alice\"}) RETURN n" --rw --format json
+
+# Run against a local embedded Relate store instead of a server (created when missing; still needs --rw to write)
+neo4j-cli query "CREATE (n:Person {name: \"Alice\"}) RETURN n" --credential relate:./mydb --rw --format json
 
 # Run multiple read statements in one call (split on ; at end of line); results render as a JSON array
 neo4j-cli query "MATCH (n:Person) RETURN count(n) AS people; MATCH (m:Movie) RETURN count(m) AS movies" --format json
